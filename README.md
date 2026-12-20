@@ -1,1 +1,23 @@
-# english-4-adventure
+# English 4 Adventure
+
+Ứng dụng ôn Tiếng Anh lớp 4 từ hai chương trình English Island 4 và Word Quest của thầy Phong. Phiên bản này dành cho trình duyệt PC, Android và iPhone.
+
+## Đưa lên GitHub Pages
+1. Tạo repository công khai mới (ví dụ `english-4-adventure`).
+2. Giải nén toàn bộ file ZIP. Tải **nội dung bên trong** vào thư mục gốc của nhánh `main` (có `index.html`, `.nojekyll`, thư mục `assets`, `audio`).
+3. Trên GitHub, mở **Settings → Pages → Build and deployment → Deploy from a branch → main → /(root)**, rồi Save.
+4. Khi GitHub Pages hoàn tất, mở URL HTTPS được GitHub hiển thị. Có thể gửi URL đó cho học sinh.
+
+Không cần backend, npm hay API key. Các file sử dụng đường dẫn tương đối, thích hợp với project Pages có tên repo trong URL.
+
+## Sử dụng trên điện thoại
+- Trên iPhone mở URL HTTPS bằng Safari, không mở trực tiếp HTML bằng ứng dụng Files.
+- Chạm nút nghe để cho phép phát âm thanh. Có thể thêm trang vào Màn hình chính qua menu Chia sẻ của Safari.
+- Trên Android dùng Chrome.
+- Voice MP3 của English Island được tải theo gói nhỏ khi cần, và phát âm bằng giọng hệ thống dự phòng nếu trình duyệt hoặc mạng gặp lỗi.
+- Service worker lưu phần cốt lõi và những gói âm thanh đã tải. Lần đầu vẫn cần mạng.
+- Điểm và tiến độ lưu trên từng trình duyệt; không tự đồng bộ qua thiết bị hay chuyển từ bản HTML cũ.
+- Word Quest trên điện thoại mặc định không bật nhạc nền và đồng hồ câu hỏi. Các tính năng dựa trên nhận diện giọng nói trong môi trường cũ được chuyển sang câu nghe/từ vựng tương đương nếu không có dịch vụ tương thích.
+- Đã thử luồng học từ, luyện tập ngẫu nhiên, tạo bản đồ và chiến đấu trên Chromium. Cần xác nhận thêm bằng iPhone và Android thật.
+
+Nguồn: nội dung giảng dạy của thầy Phong, Tiếng Anh 4 – Global Success. 
