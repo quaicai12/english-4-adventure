@@ -1487,9 +1487,9 @@ function gridToURL(str, scale, remap) {
   return c.toDataURL();
 }
 const SKINS = [{ id: 'base', n: 'Mặc định', need: 0, map: null }, { id: 'gold', n: 'Áo Vàng Hoàng Gia', need: 2, map: { w: 'y', W: 'v' } }, { id: 'ninja', n: 'Ninja Bóng Đêm', need: 4, map: { w: 'G', b: 'k', r: 'P', s: 'S' } }, { id: 'pink', n: 'Tóc Hồng Cá Tính', need: 6, map: { H: 'M', h: 'm', G: 'm' } }, { id: 'hero', n: 'Siêu Anh Hùng', need: 9, map: { w: 'r', b: 'B', r: 'y' } }, { id: 'alien', n: 'Người Sao Hỏa', need: 12, map: { s: 'l', S: 'n', w: 'c' } }];
-function skinURL(name, skin) { const S = SKINS.find(x => x.id === skin); if (!S || !S.map) return spr(name); const k = name + '@' + skin; if (!SPRITE_URL[k]) SPRITE_URL[k] = gridToURL(SPR[name], 8, S.map); return SPRITE_URL[k]; }
-function spr(name) { if (!SPRITE_URL[name]) SPRITE_URL[name] = SPR[name] ? gridToURL(SPR[name], 8) : (typeof PIC !== 'undefined' && PIC[name]) ? gridToURL(PIC[name], 10) : gridToURL(SPR.ghost, 8); return SPRITE_URL[name]; }
-function ico(name) { const k = 'i:' + name; if (!SPRITE_URL[k]) SPRITE_URL[k] = gridToURL(ICO[name] || ICO.event, 6); return SPRITE_URL[k]; }
+function skinURL(name, skin) { if (window.WQ_ART && WQ_ART.sprites[name]) return WQ_ART.sprites[name]; const S = SKINS.find(x => x.id === skin); if (!S || !S.map) return spr(name); const k = name + '@' + skin; if (!SPRITE_URL[k]) SPRITE_URL[k] = gridToURL(SPR[name], 8, S.map); return SPRITE_URL[k]; }
+function spr(name) { if (window.WQ_ART && WQ_ART.sprites[name]) return WQ_ART.sprites[name]; if (!SPRITE_URL[name]) SPRITE_URL[name] = SPR[name] ? gridToURL(SPR[name], 8) : (typeof PIC !== 'undefined' && PIC[name]) ? gridToURL(PIC[name], 10) : gridToURL(SPR.ghost, 8); return SPRITE_URL[name]; }
+function ico(name) { if (window.WQ_ART && WQ_ART.icons[name]) return WQ_ART.icons[name]; const k = 'i:' + name; if (!SPRITE_URL[k]) SPRITE_URL[k] = gridToURL(ICO[name] || ICO.event, 6); return SPRITE_URL[k]; }
 // ===== vocabulary pictures (12x12) =====
 const PIC = {
 apple: `
@@ -1909,8 +1909,8 @@ kcuuuuck....
 .........kk.
 ............`,
 };
-function pic(name) { const k = 'p:' + name; if (!SPRITE_URL[k]) SPRITE_URL[k] = PIC[name] ? gridToURL(PIC[name], 6) : SPR[name] ? spr(name) : ico(name); return SPRITE_URL[k]; }
-function cardArt(st) { return st.img && (PIC[st.img] || SPR[st.img]) ? `<img class="px" src="${pic(st.img)}" alt="" draggable="false">` : icoImg(st.art); }
+function pic(name) { const k = 'p:' + name; if (!SPRITE_URL[k]) SPRITE_URL[k] = PIC[name] ? gridToURL(PIC[name], 6) : SPR[name] ? gridToURL(SPR[name], 8) : ico(name); return SPRITE_URL[k]; }
+function cardArt(st) { const art = window.WQ_ART && (WQ_ART.cards[st.id] || WQ_ART.cards[st.img] || WQ_ART.cards[st.art]); if (art) return `<img class="card-art" src="${art}" alt="" draggable="false">`; if (window.WQ_ART && WQ_ART.sprites[st.img]) return `<img class="card-art" src="${WQ_ART.sprites[st.img]}" alt="" draggable="false">`; return st.img && (PIC[st.img] || SPR[st.img]) ? `<img class="px" src="${pic(st.img)}" alt="" draggable="false">` : icoImg(st.art); }
 // vocabulary word -> picture name (PIC or SPR)
 const PIC_WORDS = { apple: 'apple', banana: 'banana', cake: 'cake', grapes: 'grapes', 'ice cream': 'icecream', bread: 'bread', fish: 'fish', cat: 'cat', dog: 'dog', duck: 'duck', 'play the guitar': 'guitar', 'read books': 'book', moon: 'moon', star: 'star', house: 'house', tree: 'tree', rainy: 'rain', cloudy: 'cloud', sunny: 'sun', water: 'water', juice: 'juice', candy: 'candy', lollipop: 'lollipop', chicken: 'chicken', football: 'ball', 'play the piano': 'piano', cow: 'cow', pig: 'pig', turtle: 'turtle', ant: 'ant', gorilla: 'gorilla', shark: 'shark', ghost: 'ghost', buffalo: 'buffalo', durian: 'durian', chips: 'chips', Saturn: 'saturn', 'black hole': 'blackhole', sun: 'sun', 'plant trees': 'tree', pencil: 'pencil', robot: 'robot' };
 
@@ -2029,7 +2029,7 @@ const HERO_FRAMES = {
     atk: { 8: '...ksskkksssk...', 10: '....kkkkkkkk..yy', 11: '...kbbwrrwbbk.y.', 12: '..kbbbwrrwbbbkss', 13: '..ksbbwwwwbbk...' },
     win: { 10: '.s..kkkkkkkk..s.', 11: '.kskbwrrwbbksk..', 12: '..kbbbwrrwbbbk..', 13: '..kbbbwwwwbbbk..' } },
 };
-function heroSrc(frame = 'idle') { const name = CHARS[RUN.char].spr, skin = RUN.skin || 'base'; const F = HERO_FRAMES[name] && HERO_FRAMES[name][frame]; if (!F) return skinURL(name, skin);
+function heroSrc(frame = 'idle') { const name = CHARS[RUN.char].spr, skin = RUN.skin || 'base'; if (window.WQ_ART && WQ_ART.sprites[name]) return skinURL(name, skin); const F = HERO_FRAMES[name] && HERO_FRAMES[name][frame]; if (!F) return skinURL(name, skin);
   const k = `${name}@${skin}#${frame}`; if (!SPRITE_URL[k]) { const rows = SPR[name].trim().split('\n'); for (const [i, r] of Object.entries(F)) rows[+i] = r; const S = SKINS.find(x => x.id === skin); SPRITE_URL[k] = gridToURL(rows.join('\n'), 8, S && S.map); } return SPRITE_URL[k]; }
 
 // ===== BACKGROUND SCENES (SVG) =====
@@ -2068,7 +2068,7 @@ function sceneSVG(act) {
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMax slice">${s}</svg>`;
 }
-function sceneURL(act) { if (!SCENE_URL[act]) SCENE_URL[act] = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sceneSVG(act)); return SCENE_URL[act]; }
+function sceneURL(act) { if (window.WQ_ART && WQ_ART.scenes[act]) return WQ_ART.scenes[act]; if (!SCENE_URL[act]) SCENE_URL[act] = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(sceneSVG(act)); return SCENE_URL[act]; }
 
 // ===== CARDS / RELICS / POTIONS / ENEMIES / CHARACTERS =====
 // q: loại câu hỏi. Hiệu ứng: dmg, hits, block, heal, draw, energy, str, weak, vuln, burn, aoe, exhaust, comboDmg
@@ -2321,7 +2321,7 @@ function confirmBox(text, yes = 'Đồng ý', no = 'Thôi') { return new Promise
 function infoBox(html, btn = 'OK') { return new Promise(res => { modal(`${html}<div class="row" style="justify-content:center;margin-top:12px"><button class="btn pri" id="ibOk">${btn}</button></div>`); $('#ibOk').onclick = () => { AU.sfx('click'); closeModal(); res(); }; }); }
 const hasRelic = id => RUN && RUN.relics.includes(id);
 function sprImg(name, cls = '', style = '') { return `<img class="px ${cls}" src="${spr(name)}" alt="" style="${style}" draggable="false">`; }
-function heroImg(cls = '') { return `<img class="px ${cls}" src="${skinURL(CHARS[RUN.char].spr, RUN.skin)}" alt="" draggable="false">`; }
+function heroImg(cls = '') { return `<img class="px ${cls}" data-skin="${RUN.skin || 'base'}" src="${skinURL(CHARS[RUN.char].spr, RUN.skin)}" alt="" draggable="false">`; }
 function icoImg(name, cls = '') { return `<img class="px ${cls}" src="${ico(name)}" alt="" draggable="false">`; }
 
 async function runFx(fn) { try { await fn(); } catch (e) { console.warn('fx', e && e.message); } }
@@ -2362,8 +2362,8 @@ function ambientFor(cls) { if (/title/.test(cls)) return 'title'; if (!RUN) retu
 // hero marker on map
 function mapHeroMarker() { if (!RUN || RUN.at < 0) return; const n = document.querySelector(`.mnode[data-node="${RUN.at}"]`); if (!n) return; const m = document.createElement('img'); m.className = 'px mapme'; m.src = skinURL(CHARS[RUN.char].spr, RUN.skin); m.style.left = n.style.left; m.style.top = n.style.top; n.parentNode.appendChild(m); }
 // ===== CHARACTER ANIMATION & SPECIAL MOVES =====
-function heroPose(frame, ms = 600) { const h = $('.hsp'); if (!h || !RUN) return; h.src = heroSrc(frame); clearTimeout(window.__poseT); if (ms) window.__poseT = setTimeout(() => { const x = $('.hsp'); if (x) x.src = heroSrc('idle'); }, ms); }
-setInterval(() => { const h = $('.hsp'); if (!h || !RUN || RM() || h.src !== heroSrc('idle')) return; h.src = heroSrc('blink'); setTimeout(() => { const x = $('.hsp'); if (x && x.src === heroSrc('blink')) x.src = heroSrc('idle'); }, 140); }, 3300);
+function heroPose(frame, ms = 600) { const h = $('.hsp'); if (!h || !RUN) return; h.src = heroSrc(frame); h.dataset.pose=frame; clearTimeout(window.__poseT); if (ms) window.__poseT = setTimeout(() => { const x = $('.hsp'); if (x) { x.src = heroSrc('idle'); x.dataset.pose='idle'; } }, ms); }
+setInterval(() => { const h = $('.hsp'); if (!h || !RUN || RM() || h.getAttribute('src') !== heroSrc('idle')) return; h.src = heroSrc('blink'); setTimeout(() => { const x = $('.hsp'); if (x && x.getAttribute('src') === heroSrc('blink')) x.src = heroSrc('idle'); }, 140); }, 3300);
 function fxAfterimages(el, n = 3, dx = 40) { if (RM() || !el) return; const r = el.getBoundingClientRect();
   for (let i = 0; i < n; i++) { const g = document.createElement('img'); g.src = el.src; g.className = 'px ghost'; g.style.cssText = `left:${r.left + dx * (i + 1) / n}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;animation-delay:${i * 50}ms`; $('#fx').appendChild(g); setTimeout(() => g.remove(), 500 + i * 50); } }
 async function heroAttack(big) { const h = $('.hsp'); if (!h) return; heroPose('atk', 750); if (RM()) return; anim(h, 'windup', 170); await sleep(150); anim(h, big ? 'dashbig' : 'dash', 420); fxAfterimages(h, big ? 4 : 2, big ? 70 : 40); if (RUN.char === 'runner') fxSpeedLines(380); }
@@ -2559,7 +2559,7 @@ let CB = null; // combat state
 let BUSY = false;
 const app = () => $('#app');
 let LAST_SCR = '';
-function setScreen(html, cls = '') { const a = app(); a.className = (RUN ? 'act' + RUN.act : 'act1') + ' ' + cls; a.style.backgroundImage = RUN && !/battlemode|bossbg/.test(cls) ? `linear-gradient(#0b0814d9,#0b0814f2),url("${sceneURL(Math.min(4, RUN.act))}")` : ''; a.innerHTML = html;
+function setScreen(html, cls = '') { const a = app(); a.className = (RUN ? 'act' + RUN.act : 'act1') + ' ' + cls; a.style.backgroundImage = RUN && !/battlemode|bossbg/.test(cls) ? `linear-gradient(#07101bb8,#07101bea),url("${sceneURL(Math.min(4, RUN.act))}")` : ''; a.innerHTML = html;
   const key = (cls.split(' ')[0] || '') + '|' + ((html.match(/class="scr ([\w-]+)/) || [])[1] || ''); if (key !== LAST_SCR) { LAST_SCR = key; const s = a.querySelector('.scr'); if (s && !RM()) s.classList.add('scr-in'); } setAmbient(ambientFor(cls)); }
 
 // ---------- NEW RUN ----------
@@ -2735,12 +2735,12 @@ function statusChips(o, isP) { const c = []; if (o.block > 0) c.push(`<span clas
 function renderCombat() {
   if (!CB) return; const p = CB.p; const al = aliveE(); if (!al.includes(CB.enemies[CB.target])) CB.target = CB.enemies.indexOf(al[0]);
   const enemiesH = CB.enemies.map((e, i) => { if (e.hp <= 0) return `<div class="enemy dead" data-eid="${e.uid}"></div>`; const [ic, num, tip] = intentText(e); const isT = i === CB.target && al.length > 1; const ik = JSON.stringify(e.intent) + num; const ipop = e.lastIk !== ik ? 'ipop' : ''; e.lastIk = ik; const ent = CB.intro || e.fresh ? 'enter' : ''; e.fresh = 0;
-    return `<button class="enemy ${isT ? 'tgt' : ''} ${e.d.boss ? 'boss' : ''} ${e.d.elite ? 'elite' : ''} ${ent}" style="--d:${i}" data-ei="${i}" data-eid="${e.uid}"><div class="intent ${ic} ${ipop}" title="${esc(tip)}">${icoImg(INT_ICON[ic])}<b>${num}</b></div><span class="espw">${sprImg(e.d.s, 'esp', e.d.tint ? 'filter:' + e.d.tint : '')}${e.d.face ? `<svg class="face" style="top:${e.d.face[0]}%;left:${e.d.face[1]}%" viewBox="0 0 40 18"><ellipse cx="10" cy="11" rx="6" ry="6" fill="#fff" stroke="#1a1423" stroke-width="2"/><ellipse cx="30" cy="11" rx="6" ry="6" fill="#fff" stroke="#1a1423" stroke-width="2"/><circle cx="12" cy="12" r="2.6" fill="#1a1423"/><circle cx="28" cy="12" r="2.6" fill="#1a1423"/><path d="M3 3 L16 7 M37 3 L24 7" stroke="#1a1423" stroke-width="3" stroke-linecap="round"/></svg>` : ''}</span><div class="ename">${esc(e.d.n)}</div><div class="hpbar"><i style="width:${e.hp / e.max * 100}%"></i><span>${e.hp}/${e.max}</span></div><div class="chips">${statusChips(e)}</div></button>`; }).join('');
+    return `<button class="enemy ${isT ? 'tgt' : ''} ${e.d.boss ? 'boss' : ''} ${e.d.elite ? 'elite' : ''} ${ent}" style="--d:${i}" data-ei="${i}" data-eid="${e.uid}"><div class="intent ${ic} ${ipop}" title="${esc(tip)}">${icoImg(INT_ICON[ic])}<b>${num}</b></div><span class="espw">${sprImg(e.d.s, 'esp', e.d.tint ? 'filter:' + e.d.tint : '')}${(e.d.face && !(window.WQ_ART && WQ_ART.sprites[e.d.s])) ? `<svg class="face" style="top:${e.d.face[0]}%;left:${e.d.face[1]}%" viewBox="0 0 40 18"><ellipse cx="10" cy="11" rx="6" ry="6" fill="#fff" stroke="#1a1423" stroke-width="2"/><ellipse cx="30" cy="11" rx="6" ry="6" fill="#fff" stroke="#1a1423" stroke-width="2"/><circle cx="12" cy="12" r="2.6" fill="#1a1423"/><circle cx="28" cy="12" r="2.6" fill="#1a1423"/><path d="M3 3 L16 7 M37 3 L24 7" stroke="#1a1423" stroke-width="3" stroke-linecap="round"/></svg>` : ''}</span><div class="ename">${esc(e.d.n)}</div><div class="hpbar"><i style="width:${e.hp / e.max * 100}%"></i><span>${e.hp}/${e.max}</span></div><div class="chips">${statusChips(e)}</div></button>`; }).join('');
   let nf = 0; const handH = CB.hand.map((c, i) => { const st = cardStat(c.id, c.up); const can = CB.energy >= st.c; const deal = c.fresh ? `deal" style="--d:${nf++}` : ''; c.fresh = 0;
     return `<button class="card t-${st.t} r${st.r} ${can ? '' : 'cant'} ${deal}" data-ci="${i}" title="${esc(st.n)}: ${esc(cardDesc(c.id, c.up).replace(/<[^>]+>/g, ''))}"><div class="ccost">${st.c}</div><div class="cname">${esc(st.n)}${c.up ? '+' : ''}</div><div class="cart">${cardArt(st)}</div><div class="cq">${QKIND_VI[st.q]}</div><div class="cshort">${cardShort(c.id, c.up)}</div><div class="cdesc">${cardDesc(c.id, c.up)}</div></button>`; }).join('');
   const comboMult = 1 + .1 * Math.min(Math.max(0, CB.combo - 1), 10);
   const actN = RUN.act;
-  setScreen(`${topBar()}<div class="scr battle"><div class="field" style="background-image:linear-gradient(#0000 55%,#0b081499),url('${sceneURL(actN)}')"><div class="hero ${CB.intro ? 'enter' : ''}"><div class="chips">${statusChips(p, 1)}</div>${heroImg('hsp')}<div class="hpbar me"><i style="width:${RUN.hp / RUN.max * 100}%"></i><span>${RUN.hp}/${RUN.max}</span></div></div><div class="enemies n${CB.enemies.length}">${enemiesH}</div></div>
+  setScreen(`${topBar()}<div class="scr battle"><div class="field field-n${al.length}" style="background-image:linear-gradient(#0000 55%,#0b081499),url('${sceneURL(actN)}')"><div class="hero ${CB.intro ? 'enter' : ''}"><div class="chips">${statusChips(p, 1)}</div>${heroImg('hsp')}<div class="hpbar me"><i style="width:${RUN.hp / RUN.max * 100}%"></i><span>${RUN.hp}/${RUN.max}</span></div></div><div class="enemies n${CB.enemies.length}">${enemiesH}</div></div>
   <div class="combo ${CB.combo >= 3 ? 'hot' : ''} ${CB.combo >= 8 ? 'fire' : ''}"><span class="pxf">COMBO ${CB.combo}</span>${CB.combo > 1 ? `<small>sát thương ×${comboMult.toFixed(1)}</small>` : '<small>trả lời đúng liên tiếp để tăng sát thương</small>'}</div>
   <div class="hand" style="--n:${Math.max(4, CB.hand.length)}">${handH || '<div class="muted small">Hết bài trên tay – bấm Kết thúc lượt</div>'}</div>
   <div class="cbar"><div class="energy ${CB.energy > 0 ? 'has' : ''}" title="Năng lượng">${icoImg('bolt')}<b>${CB.energy}/${CB.maxE}</b></div><button class="skillb ${CB.skillUsed ? 'used' : ''}" id="skB" ${CB.skillUsed || BUSY ? 'disabled' : ''} title="${esc(CHARS[RUN.char].sk[1])}">${CHARS[RUN.char].sk[0]}<small>${CB.skillUsed ? 'đã dùng' : '1 lần/trận'}</small></button><div class="piles small muted">Rút: ${CB.draw.length} · Bỏ: ${CB.disc.length}</div><button class="btn pri endt ${!BUSY && !CB.hand.some(c => cardStat(c.id, c.up).c <= CB.energy) ? 'nudge' : ''}" id="endT" ${BUSY ? 'disabled' : ''}>Kết thúc lượt ▶</button></div></div>`, 'battlemode' + (RUN.hp / RUN.max < .3 ? ' lowhp' : '')); CB.intro = false;
@@ -3111,15 +3111,23 @@ async function showEvent() { const pool = EVENTS.filter(e => e.acts.includes(Mat
 // ===== MENUS: title, new game, settings, help, notebook, practice =====
 function showTitle() {
   CB = null; BUSY = false; const saved = loadRun(); RUN = null; const a = app(); a.className = 'act1'; a.style.backgroundImage = ''; LAST_SCR = ''; setAmbient('title');
-  const parade = sample(['chick', 'pig', 'cow', 'ghost', 'chilli', 'shark', 'durian', 'robot', 'alien', 'saturn', 'sun', 'buffalo', 'core', 'blackhole', 'turtle', 'ant', 'gorilla', 'meteor'], 7);
+  
   const acc = META.correct + META.wrong ? Math.round(META.correct / (META.correct + META.wrong) * 100) : 0;
-  a.innerHTML = `<div class="scr title"><div class="stars"></div><div class="tlogo"><div class="pxf logo">WORD<br>QUEST</div><div class="tsub">Hầm Ngục Tiếng Anh · Lớp 4</div></div>
-  <div class="parade">${parade.map((p, i) => sprImg(p, 'pp', `animation-delay:${-i * 4}s`)).join('')}</div>
-  <div class="hero-t">${sprImg('hero', 'big bob')}</div>
-  <div class="tmenu">${saved ? `<button class="btn pri" id="tCont">▶ Tiếp tục <span class="small">(${esc(CHARS[saved.char].n)} · ${saved.act > 3 ? 'Chung kết' : 'Màn ' + saved.act})</span></button>` : ''}
+  a.innerHTML = `<div class="scr title quest-title">
+  <div class="qtitle-nav"><a class="hub-link" href="./index.html">⌂ Về khu học tập</a><span>TIẾNG ANH LỚP 4</span></div>
+  <div class="qtitle-layout">
+    <section class="qtitle-story" aria-label="Word Quest">
+      <div class="tlogo"><div class="pxf logo">WORD<br>QUEST</div><div class="tsub">Hầm Ngục Tiếng Anh</div></div>
+      <div class="qtitle-art"><div class="title-rune"></div><div class="title-ground"></div>
+        ${sprImg('buffalo','title-boss')}${sprImg('monitor','title-ally')}${sprImg('runner','title-runner')}${sprImg('hero','title-hero')}${sprImg('ghost','title-ghost')}
+      </div><p class="qtitle-desc">Trả lời tiếng Anh, tung chiêu thức và chinh phục hầm ngục!</p>
+    </section>
+    <section class="qtitle-menu"><h2>Chọn chế độ chơi</h2><div class="tmenu">${saved ? `<button class="btn pri" id="tCont">▶ Tiếp tục <span class="small">(${esc(CHARS[saved.char].n)} · ${saved.act > 3 ? 'Chung kết' : 'Màn ' + saved.act})</span></button>` : ''}
   <button class="btn ${saved ? '' : 'pri'}" id="tNew">⚔ Chơi mới</button><button class="btn" id="tDaily">📅 Thử thách hôm nay</button><div class="row tsmall"><button class="btn" id="tPrac">📝 Luyện tập</button><button class="btn" id="tTeam">👥 Thi đấu 2 đội</button></div>
   <div class="row tsmall"><button class="btn" id="tBook">📖 Sổ tay</button><button class="btn" id="tRep">📊 Báo cáo</button><button class="btn" id="tAch">🏆 Thành tích</button><button class="btn" id="tDex">📚 Bách khoa</button><button class="btn" id="tFull">🖥 Toàn màn hình</button><button class="btn" id="tSet">⚙ Cài đặt</button><button class="btn" id="tHelp">❓ Cách chơi</button></div></div>
-  <div class="tshare"><a class="hub-link" href="./index.html">⌂ Về khu học tập</a></div><div class="tfoot muted small">${META.runs} lượt chơi · ${META.wins} lần phá đảo · ${META.correct} câu đúng (${acc}%) · Kỷ lục ${META.best || 0} điểm</div></div>`;
+<div class="title-stats"><div><b>${META.runs}</b><span>Lượt chơi</span></div><div><b>${META.correct}</b><span>Câu đúng</span></div><div><b>${META.best || 0}</b><span>Kỷ lục</span></div><div><b>${acc}%</b><span>Chính xác</span></div></div>
+    </section>
+  </div></div>`;
   const go = f => () => { AU.init(); AU.sfx('click'); AU.play('title'); f(); };
   if (saved) $('#tCont').onclick = go(() => { RUN = saved; AU.play(RUN.act > 3 ? 'boss' : RUN.act); if (RUN.reward) showReward(); else resumeNode(); });
   $('#tNew').onclick = go(async () => { if (saved && !(await confirmBox('Bắt đầu lượt mới sẽ xóa lượt đang chơi dở. Tiếp tục?'))) return; showNewGame(); });
@@ -3131,8 +3139,8 @@ function startDaily() { const d = new Date(); const seed = d.getFullYear() * 100
 function showNewGame() {
   const st = { char: 'student', mode: 'full', diff: META.runs ? (SETTINGS.diff || 'normal') : 'easy', act: 1, asc: 0, skin: META.skin || 'base' }; const nAch = Object.keys(META.ach || {}).length;
   const render = () => { const a = app(); a.className = 'act1';
-    a.innerHTML = `<div class="scr newgame"><h2 class="center" style="margin:14px 0 6px">Chọn nhân vật</h2><div class="chars">${Object.entries(CHARS).map(([id, c]) => { const locked = c.lock && !META.unlocked[id]; return `<button class="charc ${st.char === id ? 'sel' : ''} ${locked ? 'locked' : ''}" data-c="${id}" ${locked ? 'disabled' : ''}>${sprImg(c.spr, 'csp', locked ? 'filter:brightness(0)' : '')}<b>${locked ? '???' : c.n}</b><span class="small muted">${locked ? 'Phá đảo hành trình đầy đủ để mở khóa' : `${c.hp} máu · ${RELICS[c.relic].ic} ${c.d}<br><b>${c.sk[0]}</b>: ${c.sk[1]}`}</span></button>`; }).join('')}</div>
-    <h3 class="center">Trang phục <span class="small muted">(mở thêm bằng Thành tích · đang có ${nAch})</span></h3><div class="skins">${SKINS.map(k => { const ok = nAch >= k.need; return `<button class="skin ${st.skin === k.id ? 'sel' : ''}" data-sk="${k.id}" ${ok ? '' : 'disabled'}><img class="px" src="${skinURL(CHARS[st.char].spr, k.id)}" alt="" style="${ok ? '' : 'filter:brightness(0) opacity(.4)'}"><span class="small">${ok ? esc(k.n) : '🔒 ' + k.need + ' thành tích'}</span></button>`; }).join('')}</div>
+    a.innerHTML = `<div class="scr newgame wq-selection"><h2 class="center" style="margin:14px 0 6px">Chọn nhân vật</h2><div class="chars">${Object.entries(CHARS).map(([id, c]) => { const locked = c.lock && !META.unlocked[id]; return `<button class="charc ${st.char === id ? 'sel' : ''} ${locked ? 'locked' : ''}" data-c="${id}" ${locked ? 'disabled' : ''}>${sprImg(c.spr, 'csp', locked ? 'filter:brightness(0)' : '')}<b>${locked ? '???' : c.n}</b><span class="small muted">${locked ? 'Phá đảo hành trình đầy đủ để mở khóa' : `${c.hp} máu · ${RELICS[c.relic].ic} ${c.d}<br><b>${c.sk[0]}</b>: ${c.sk[1]}`}</span></button>`; }).join('')}</div>
+    <h3 class="center">Trang phục <span class="small muted">(mở thêm bằng Thành tích · đang có ${nAch})</span></h3><div class="skins">${SKINS.map(k => { const ok = nAch >= k.need; return `<button class="skin ${st.skin === k.id ? 'sel' : ''}" data-sk="${k.id}" ${ok ? '' : 'disabled'}><img class="px" data-skin="${k.id}" src="${skinURL(CHARS[st.char].spr, k.id)}" alt="" style="${ok ? '' : 'filter:brightness(0) opacity(.4)'}"><span class="small">${ok ? esc(k.n) : '🔒 ' + k.need + ' thành tích'}</span></button>`; }).join('')}</div>
     <h3 class="center">Chế độ</h3><div class="seg">${[['full', 'Hành trình (3 màn + trùm cuối)', '~40–60 phút'], ['quick', 'Chơi nhanh (1 màn)', '~12–20 phút, hợp giờ ra chơi'], ['endless', 'Tháp vô tận', 'Leo càng cao càng giỏi · kỷ lục: tầng ' + (META.endlessBest || 0)]].map(([k, n, s]) => `<button class="${st.mode === k ? 'sel' : ''}" data-m="${k}"><b>${n}</b><span class="small muted">${s}</span></button>`).join('')}</div>
     ${st.mode === 'quick' ? `<div class="seg sm">${[1, 2, 3].map(n => `<button class="${st.act === n ? 'sel' : ''}" data-act="${n}"><b>${ACT_INFO[n].n}</b><span class="small muted">${ACT_INFO[n].sub}</span></button>`).join('')}</div>` : ''}
     <h3 class="center">Độ khó</h3><div class="seg sm">${Object.entries(DIFF).map(([k, d]) => `<button class="${st.diff === k ? 'sel' : ''}" data-d="${k}"><b>${d.n}</b><span class="small muted">${k === 'easy' ? 'Không giới hạn thời gian, quái yếu' : k === 'normal' ? 'Cân bằng' : 'Quái mạnh, ít thời gian, sai bị trừ máu'}</span></button>`).join('')}</div>

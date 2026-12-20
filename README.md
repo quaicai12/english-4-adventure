@@ -21,3 +21,7 @@ Không cần backend, npm hay API key. Các file sử dụng đường dẫn tư
 - Đã thử luồng học từ, luyện tập ngẫu nhiên, tạo bản đồ và chiến đấu trên Chromium. Cần xác nhận thêm bằng iPhone và Android thật.
 
 Nguồn: nội dung giảng dạy của thầy Phong, Tiếng Anh 4 – Global Success. 
+
+## Word Quest – nâng cấp đồ họa
+- 4 bối cảnh, 36 hình nhân vật/quái/vật phẩm và 16 biểu tượng kỹ năng pixel-art gốc mới, tối ưu PNG/JPEG.
+- Giao diện màn hình chính, chọn nhân vật, bản đồ, chiến đấu và câu hỏi được làm mới. Giữ nguyên cơ chế chơi, dữ liệu câu hỏi và khóa lưu tiến độ; trang phục dùng bộ lọc màu trên hình mới.
