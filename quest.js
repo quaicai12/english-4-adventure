@@ -2727,6 +2727,7 @@ function mkEnemy(id) { const d = ENEMIES[id]; const k = DIFF[RUN.diff]; const qu
 function chooseIntent(e) { const d = e.d; if (d.script) { e.intent = d.script[e.mi % d.script.length]; e.mi++; return; }
   for (let t = 0; t < 10; t++) { const mv = pick(d.moves); if (mv === e.last && (e.rep >= 1 || mv[0] !== 'atk')) continue; if (mv[0] === 'quiz' && CB.turn < 1) continue; e.rep = mv === e.last ? e.rep + 1 : 0; e.last = mv; e.intent = mv; return; } e.intent = d.moves[0]; }
 function startCombat(ids, kind) {
+  WQ_POSE = {run:null, type:'idle', start:0, end:0};
   META.met = META.met || {}; ids.forEach(id => META.met[id] = 1);
   CB = { kind, enemies: ids.map(mkEnemy), p: { block: 0, str: 0, weak: 0, vuln: 0, rush: 0, burn: 0 }, energy: 0, maxE: 3, draw: shuffle(RUN.deck.map((c, i) => ({ ...c, k: i }))), hand: [], disc: [], exh: [], turn: 0, combo: 0, target: 0, firstAtk: true, usedEraser: false, wrong: 0, cheat: false, log: [] };
   if (hasRelic('neutron')) CB.maxE++; if (hasRelic('crown')) CB.maxE++;
