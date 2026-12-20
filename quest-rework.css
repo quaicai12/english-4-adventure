@@ -258,3 +258,110 @@
  .quest-page .hand .card .cname{padding-top:6px}
  .quest-page .hand .card .ccost{top:-11px}
 }
+
+/* Classroom/projector combat: readable by default, with extra-large setting. */
+@media(min-width:761px) and (min-height:521px){
+ .quest-page .battle{overflow-y:auto;overflow-x:hidden}
+ .quest-page .battle .field{flex:1 0 175px;min-height:175px}
+ .quest-page .battle .hand{flex:0 0 auto;justify-content:flex-start;align-items:stretch;gap:clamp(9px,1vw,18px);min-height:0;padding:19px 18px 11px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scrollbar-color:#a89466 #101d2c}
+ .quest-page .battle .hand .card{flex:0 0 auto;width:clamp(168px,14.6vw,248px);max-width:none;min-height:clamp(206px,28vh,290px);padding:12px 9px 10px;gap:3px;zoom:1}
+ .quest-page .battle .hand .card:first-child{margin-left:auto}
+ .quest-page .battle .hand .card:last-child{margin-right:auto}
+ .quest-page .battle .hand .cname{width:100%;font-size:clamp(19px,1.75vw,27px);line-height:1.12;min-height:2.24em;justify-content:center;padding:0 3px;color:#fff7e4;font-weight:900}
+ .quest-page .battle .hand .cart{height:clamp(57px,9vh,95px);flex-shrink:0;margin:0 0 2px}
+ .quest-page .battle .hand .cart img{width:clamp(61px,9vh,100px);height:clamp(61px,9vh,100px);object-fit:contain}
+ .quest-page .battle .hand .cq{font-size:clamp(16px,1.32vw,21px);padding:4px 9px;background:#091320;color:#ffe2a2;white-space:normal}
+ .quest-page .battle .hand .cdesc{display:block;font-size:clamp(17px,1.4vw,22px);line-height:1.2;font-weight:700;overflow-wrap:anywhere;margin-top:3px;color:#fff}
+ .quest-page .battle .hand .cdesc b{color:#ffeda9;font-weight:900}
+ .quest-page .battle .hand .cshort{display:none}
+ .quest-page .battle .hand .ccost{font-size:clamp(21px,2vw,30px);width:clamp(36px,3.1vw,46px);height:clamp(36px,3.1vw,46px);top:-13px;left:-9px;z-index:2}
+ .quest-page .battle .hand .card.cant{opacity:.78;filter:saturate(.48)}
+ .quest-page .battle .hand .card.cant .cname,.quest-page .battle .hand .card.cant .cdesc{color:#f1f0ec}
+ .quest-page .battle .cbar{flex:none}
+ .quest-page .battle .field .hsp,.quest-page .battle .field .esp{max-height:clamp(112px,28vh,275px);object-fit:contain}
+ .quest-page .battle .field .enemy.boss .esp{max-height:clamp(145px,33vh,340px)}
+ .quest-page .battle .field .ename{font-size:clamp(15px,1.4vw,21px)}
+ .quest-page .battle .field .hpbar{height:23px}
+ .quest-page .battle .field .hpbar span{font-size:15px;line-height:19px}
+ .quest-page .battle .combo{flex:none}
+ html.big .quest-page .battle .hand .card{zoom:1;width:clamp(185px,16vw,278px);min-height:clamp(216px,30vh,310px)}
+ html.big .quest-page .battle .hand .cname{font-size:clamp(23px,2vw,31px)}
+ html.big .quest-page .battle .hand .cdesc{font-size:clamp(20px,1.7vw,26px)}
+ html.big .quest-page .battle .hand .cq{font-size:clamp(18px,1.6vw,24px)}
+ html.big .quest-page .battle .field .enemy,html.big .quest-page .battle .field .hero,html.big .quest-page .battle .combo,html.big .quest-page .battle .cbar{zoom:1}
+ .quest-page .battle .projector-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:5px 10px;border:1px solid #a99465;border-radius:9px;background:#1a3042;font-size:15px;font-weight:800;color:#ffe9b4;white-space:nowrap}
+ .quest-page .battle .projector-btn[aria-pressed="true"]{background:#f5d894;color:#13243b}
+ .quest-page .battle .piles{font-size:14px}
+}
+@media(min-width:761px) and (min-height:521px) and (max-height:690px){
+ .quest-page .battle .field{flex-basis:145px;min-height:145px}
+ .quest-page .battle .field .hsp,.quest-page .battle .field .esp{max-height:clamp(95px,24vh,165px)}
+ .quest-page .battle .field .enemy.boss .esp{max-height:clamp(105px,26vh,180px)}
+ .quest-page .battle .hand .cart{height:48px}
+ .quest-page .battle .hand .cart img{height:52px;width:52px}
+ .quest-page .battle .hand .card{min-height:190px}
+ .quest-page .battle .combo{padding:3px 0}
+}
+.quest-page .projector-btn{display:none}
+/* New frame art uses a fixed box/foot anchor instead of bobbing the whole sprite. */
+.quest-page .field .hsp.wq-framed{animation:none;image-rendering:auto;object-position:center bottom}
+.quest-page .field .hsp.wq-framed[data-pose="idle"]{animation:none}
+
+/* Original pixel-art VFX: short lifetime, additive glows and crisp fragments. */
+.wq-vfx{position:fixed;pointer-events:none;width:var(--size);height:var(--size);object-fit:contain;image-rendering:pixelated;z-index:62;opacity:0;transform:translate(-50%,-50%) rotate(var(--angle));animation:wq-fx-burst var(--duration) ease-out var(--delay) both;filter:drop-shadow(0 0 12px #ffc86575)}
+.wq-vfx-slash{animation-name:wq-fx-slash;filter:drop-shadow(0 0 11px #ffa73a)}
+.wq-vfx-shield,.wq-vfx-heal,.wq-vfx-rune{animation-name:wq-fx-aura;filter:drop-shadow(0 0 12px #9df1fa88)}
+.wq-vfx-fire{filter:drop-shadow(0 0 10px #ff722a)}
+.wq-vfx-vortex{animation-name:wq-fx-spin;filter:drop-shadow(0 0 16px #b542d7)}
+.wq-vfx-wave{animation-name:wq-fx-wave;filter:drop-shadow(0 0 12px #65dbff)}
+.wq-vfx-lightning{animation-name:wq-fx-strike;filter:drop-shadow(0 0 14px #d1ff83)}
+.wq-vfx-heal{filter:drop-shadow(0 0 12px #86ff9a)}
+.wq-vfx-rune{filter:drop-shadow(0 0 14px #ffd98b)}
+@keyframes wq-fx-burst{0%{opacity:0;transform:translate(-50%,-50%) rotate(var(--angle)) scale(.28)}16%{opacity:1;transform:translate(-50%,-50%) rotate(var(--angle)) scale(1.08)}53%{opacity:.96;transform:translate(-50%,-50%) rotate(var(--angle)) scale(1.2)}100%{opacity:0;transform:translate(-50%,-50%) rotate(var(--angle)) scale(1.55)}}
+@keyframes wq-fx-slash{0%{opacity:0;transform:translate(-65%,-50%) rotate(calc(var(--angle) - 32deg)) scale(.4)}23%{opacity:1;transform:translate(-50%,-50%) rotate(var(--angle)) scale(1.1)}62%{opacity:1}100%{opacity:0;transform:translate(-32%,-50%) rotate(calc(var(--angle) + 18deg)) scale(1.36)}}
+@keyframes wq-fx-aura{0%{opacity:0;transform:translate(-50%,-50%) scale(.55)}23%{opacity:1;transform:translate(-50%,-50%) scale(1.05)}68%{opacity:.9;transform:translate(-50%,-50%) scale(1.14)}100%{opacity:0;transform:translate(-50%,-58%) scale(1.25)}}
+@keyframes wq-fx-spin{0%{opacity:0;transform:translate(-50%,-50%) rotate(0) scale(.45)}30%{opacity:1;transform:translate(-50%,-50%) rotate(95deg) scale(1.18)}74%{opacity:1;transform:translate(-50%,-50%) rotate(240deg) scale(1.25)}100%{opacity:0;transform:translate(-50%,-50%) rotate(330deg) scale(.14)}}
+@keyframes wq-fx-wave{0%{opacity:0;transform:translate(-130%,-50%) scale(.65)}32%{opacity:1;transform:translate(-60%,-50%) scale(1.13)}73%{opacity:.9}100%{opacity:0;transform:translate(10%,-50%) scale(1.3)}}
+@keyframes wq-fx-strike{0%{opacity:0;transform:translate(-50%,-100%) scale(.85)}20%{opacity:1;transform:translate(-50%,-50%) scale(1.15)}55%{opacity:.96}100%{opacity:0;transform:translate(-50%,-50%) scale(1.03)}}
+.wq-chip{position:fixed;width:var(--psize);height:var(--psize);background:var(--pcolor);border:1px solid #fff5;box-shadow:0 0 4px var(--pcolor);z-index:63;pointer-events:none;animation:wq-chip .65s cubic-bezier(.13,.75,.32,1) both}
+@keyframes wq-chip{0%{opacity:1;transform:translate(-50%,-50%) scale(.4)}16%{opacity:1;transform:translate(calc(var(--dx)*.34),calc(var(--dy)*.34)) scale(1)}100%{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(var(--pr)) scale(.1)}}
+.quest-page #fx .pt{border:1px solid #fff5;box-shadow:0 0 5px #ffec9a80}
+.quest-page #fx .spark{border-radius:0;box-shadow:0 0 6px var(--c)}
+.quest-page #fx .ring{border-style:double;border-width:5px;box-shadow:0 0 0 2px #fff5,0 0 13px var(--c);opacity:.9}
+.quest-page #fx .orb{border-radius:35%;border:2px solid #fff8;background:radial-gradient(circle,#fff8cb 0 23%,var(--c) 46%,transparent 73%)}
+.quest-page #fx .thrown img{object-fit:contain;filter:drop-shadow(0 0 8px #ffdca899)}
+.quest-page #fx .float.dmg{font-weight:950;text-shadow:2px 2px 0 #4c201a,-1px -1px 0 #482129,0 0 8px #ff9d48}
+.quest-page #fx .sflash{opacity:.16;animation:wq-soft-flash .25s ease-out forwards}
+.quest-page #fx .redflash{background:radial-gradient(transparent 42%,#ff49465c)}
+@keyframes wq-soft-flash{0%{opacity:.15}100%{opacity:0}}
+.quest-page .cband{background:linear-gradient(105deg,#0b1829 0%,#162c42 22%,#22334a 67%,#0d1725 100%);box-shadow:0 0 0 3px var(--c),0 0 26px #0009;border-block:2px solid #edd098}
+.quest-page .cimg{filter:drop-shadow(0 0 10px var(--c)) drop-shadow(5px 6px 0 #07101b)}
+.quest-page .ctext small{background:#fce7b7;color:#1d3043}
+@media(prefers-reduced-motion:reduce){.wq-vfx,.wq-chip{display:none!important}}
+/* Fit both combatants and HP/intent labels at common 720p classroom projectors. */
+@media(min-width:761px) and (min-height:521px) and (max-height:820px){
+ .quest-page .battle .field{flex-basis:235px;min-height:235px;padding-top:4px}
+ .quest-page .battle .field .hero .hsp{max-height:clamp(125px,20vh,166px)}
+ .quest-page .battle .field .enemy .esp{max-height:clamp(102px,16vh,138px)}
+ .quest-page .battle .field .enemy.boss .esp{max-height:clamp(112px,17vh,150px)}
+ .quest-page .battle .field .enemy .ename{min-height:22px;font-size:clamp(14px,1.3vw,18px)}
+ .quest-page .battle .field .enemy .chips{min-height:15px}
+ .quest-page .battle .hand .cart{height:50px}
+ .quest-page .battle .hand .cart img{height:55px;width:55px}
+ .quest-page .battle .hand .card{min-height:204px;padding-bottom:8px}
+ html.big .quest-page .battle .hand .card{min-height:212px}
+}
+@media(min-width:761px) and (min-height:521px){
+ .quest-page .battle .hand{padding-top:23px}
+ .quest-page .battle .hand .ccost{top:-19px;left:-8px;width:36px;height:36px;font-size:24px}
+ .quest-page .battle .hand .cname{padding-top:5px}
+ .quest-page .battle .cbar{position:sticky;bottom:0;z-index:8}
+}
+@media(min-width:761px) and (min-height:521px) and (max-height:820px){
+ .quest-page .battle .hand{padding-top:21px;padding-bottom:8px}
+ .quest-page .battle .hand .card{gap:1px;padding-top:9px;padding-bottom:7px}
+ .quest-page .battle .hand .cq{padding-block:2px}
+ .quest-page .battle .hand .cart{height:47px;margin-bottom:0}
+ .quest-page .battle .hand .cart img{width:49px;height:49px}
+ .quest-page .battle .combo{padding:3px 0}
+}

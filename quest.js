@@ -2029,7 +2029,10 @@ const HERO_FRAMES = {
     atk: { 8: '...ksskkksssk...', 10: '....kkkkkkkk..yy', 11: '...kbbwrrwbbk.y.', 12: '..kbbbwrrwbbbkss', 13: '..ksbbwwwwbbk...' },
     win: { 10: '.s..kkkkkkkk..s.', 11: '.kskbwrrwbbksk..', 12: '..kbbbwrrwbbbk..', 13: '..kbbbwwwwbbbk..' } },
 };
-function heroSrc(frame = 'idle') { const name = CHARS[RUN.char].spr, skin = RUN.skin || 'base'; if (window.WQ_ART && WQ_ART.sprites[name]) return skinURL(name, skin); const F = HERO_FRAMES[name] && HERO_FRAMES[name][frame]; if (!F) return skinURL(name, skin);
+function heroSrc(frame = 'idle') { const name = CHARS[RUN.char].spr, skin = RUN.skin || 'base'; if (window.WQ_ART && WQ_ART.sprites[name]) {
+  const action = window.WQ_ACTION, key = ({idle:'idle-a',blink:'blink',atk:'attack',hurt:'hurt',win:'victory',guard:'guard',windup:'windup',follow:'follow'})[frame] || frame;
+  return (action && action.frame(name,key)) || skinURL(name,skin);
+} const F = HERO_FRAMES[name] && HERO_FRAMES[name][frame]; if (!F) return skinURL(name, skin);
   const k = `${name}@${skin}#${frame}`; if (!SPRITE_URL[k]) { const rows = SPR[name].trim().split('\n'); for (const [i, r] of Object.entries(F)) rows[+i] = r; const S = SKINS.find(x => x.id === skin); SPRITE_URL[k] = gridToURL(rows.join('\n'), 8, S && S.map); } return SPRITE_URL[k]; }
 
 // ===== BACKGROUND SCENES (SVG) =====
@@ -2321,7 +2324,9 @@ function confirmBox(text, yes = 'Đồng ý', no = 'Thôi') { return new Promise
 function infoBox(html, btn = 'OK') { return new Promise(res => { modal(`${html}<div class="row" style="justify-content:center;margin-top:12px"><button class="btn pri" id="ibOk">${btn}</button></div>`); $('#ibOk').onclick = () => { AU.sfx('click'); closeModal(); res(); }; }); }
 const hasRelic = id => RUN && RUN.relics.includes(id);
 function sprImg(name, cls = '', style = '') { return `<img class="px ${cls}" src="${spr(name)}" alt="" style="${style}" draggable="false">`; }
-function heroImg(cls = '') { return `<img class="px ${cls}" data-skin="${RUN.skin || 'base'}" src="${skinURL(CHARS[RUN.char].spr, RUN.skin)}" alt="" draggable="false">`; }
+function heroImg(cls = '') { const battle = cls === 'hsp';
+  if (battle && window.WQ_ACTION) WQ_ACTION.warmHero(CHARS[RUN.char].spr);
+  return `<img class="px ${cls}${battle ? ' wq-framed' : ''}" data-skin="${RUN.skin || 'base'}" ${battle ? `data-pose="${currentHeroPose()}"` : ''} src="${battle ? heroSrc(currentHeroFrame()) : skinURL(CHARS[RUN.char].spr, RUN.skin)}" alt="" draggable="false">`; }
 function icoImg(name, cls = '') { return `<img class="px ${cls}" src="${ico(name)}" alt="" draggable="false">`; }
 
 async function runFx(fn) { try { await fn(); } catch (e) { console.warn('fx', e && e.message); } }
@@ -2339,14 +2344,15 @@ function fxProjectile(from, to, color = '#ffd23f', size = 22) {
   let n = 0; const tr = setInterval(() => { const r = o.getBoundingClientRect(); const s = fxEl('spark', r.left + r.width / 2, r.top + r.height / 2, `--c:${color}`); setTimeout(() => s.remove(), 450); if (++n > 10) clearInterval(tr); }, 24);
   return new Promise(res => { const a = o.animate(kf, { duration: 280, easing: 'ease-in' }); a.onfinish = () => { clearInterval(tr); o.remove(); fxRing(to, color); res(); }; });
 }
-function fxRing(el, color = '#fff', big) { if (RM() || !el) return; const [x, y] = center(el); const r = fxEl('ring' + (big ? ' big' : ''), x, y, `--c:${color}`); setTimeout(() => r.remove(), 500); }
+function wqArtFx(name, el, options) { return !window.__fast && !matchMedia('(prefers-reduced-motion: reduce)').matches && window.WQ_ACTION && WQ_ACTION.effect(name,el,options); }
+function fxRing(el, color = '#fff', big) { if (RM() || !el) return; const [x, y] = center(el); if (big && window.WQ_ACTION) WQ_ACTION.particles(el,color,11,1); const r = fxEl('ring' + (big ? ' big' : ''), x, y, `--c:${color}`); setTimeout(() => r.remove(), 500); }
 function fxCoins(el, n = 6) { if (RM() || !el) return; const tgt = document.querySelectorAll('.tstat')[1]; if (!tgt) return; const [x1, y1] = center(el), [x2, y2] = center(tgt);
   for (let i = 0; i < n; i++) { const c = fxEl('coinfx', x1 + (Math.random() * 40 - 20), y1 + (Math.random() * 30 - 15), `background-image:url(${ico('coin')})`); const dx = x2 - x1, dy = y2 - y1;
     const a = c.animate([{ transform: 'translate(0,0) scale(.6)', opacity: 1 }, { transform: `translate(${(Math.random() - .5) * 80}px,${-40 - Math.random() * 50}px) scale(1.1)`, opacity: 1, offset: .35 }, { transform: `translate(${dx}px,${dy}px) scale(.5)`, opacity: .9 }], { duration: 750 + i * 60, easing: 'ease-in', delay: i * 40 });
     a.onfinish = () => { c.remove(); if (i === n - 1) { anim(tgt, 'pop', 300); } }; } }
-function fxHeal(el) { if (RM() || !el) return; const [x, y, r] = center(el); for (let i = 0; i < 9; i++) { const p = fxEl('plus', x + (Math.random() - .5) * r.width * .9, y + r.height * .3 - Math.random() * 20, `animation-delay:${i * 60}ms`); setTimeout(() => p.remove(), 1100); } }
-function fxShield(el) { if (RM() || !el) return; const [x, y, r] = center(el); const s = fxEl('shieldfx', x, y, `width:${r.width * 1.5}px;height:${r.width * 1.5}px`); setTimeout(() => s.remove(), 700); }
-function fxAura(el, color = '#ff8c42') { if (RM() || !el) return; const [x, y, r] = center(el); const s = fxEl('aura', x, y, `--c:${color};width:${r.width * 1.4}px;height:${r.height * 1.4}px`); setTimeout(() => s.remove(), 800); }
+function fxHeal(el) { if (!el) return; wqArtFx('heal',el,{scale:1.42,ms:850}); if(RM()) return; const [x, y, r] = center(el); for (let i = 0; i < 9; i++) { const p = fxEl('plus', x + (Math.random() - .5) * r.width * .9, y + r.height * .3 - Math.random() * 20, `animation-delay:${i * 60}ms`); setTimeout(() => p.remove(), 1100); } }
+function fxShield(el) { if (!el) return; if(wqArtFx('shield',el,{scale:1.55,ms:700})) return; if(RM()) return; const [x, y, r] = center(el); const s = fxEl('shieldfx', x, y, `width:${r.width * 1.5}px;height:${r.width * 1.5}px`); setTimeout(() => s.remove(), 700); }
+function fxAura(el, color = '#ff8c42') { if (!el) return; wqArtFx('rune',el,{scale:1.55,ms:780}); if(RM()) return; const [x, y, r] = center(el); const s = fxEl('aura', x, y, `--c:${color};width:${r.width * 1.4}px;height:${r.height * 1.4}px`); setTimeout(() => s.remove(), 800); }
 function fxConfetti(x, y, n = 40, spread = 1) { if (RM()) return; const cols = ['#ffd23f', '#e2435b', '#4aa3ff', '#5fd38a', '#b56cf0', '#ff8c42'];
   for (let i = 0; i < n; i++) { const c = fxEl('conf', x, y, `background:${cols[i % cols.length]};width:${6 + Math.random() * 6}px;height:${4 + Math.random() * 4}px`); const ang = Math.random() * Math.PI * 2, sp = (120 + Math.random() * 220) * spread;
     const a = c.animate([{ transform: 'translate(0,0) rotate(0)', opacity: 1 }, { transform: `translate(${Math.cos(ang) * sp}px,${Math.sin(ang) * sp - 60}px) rotate(${Math.random() * 720}deg)`, opacity: 1, offset: .5 }, { transform: `translate(${Math.cos(ang) * sp * 1.2}px,${Math.sin(ang) * sp + 260}px) rotate(${Math.random() * 1080}deg)`, opacity: 0 }], { duration: 1400 + Math.random() * 700, easing: 'cubic-bezier(.2,.7,.4,1)' }); a.onfinish = () => c.remove(); } }
@@ -2362,28 +2368,55 @@ function ambientFor(cls) { if (/title/.test(cls)) return 'title'; if (!RUN) retu
 // hero marker on map
 function mapHeroMarker() { if (!RUN || RUN.at < 0) return; const n = document.querySelector(`.mnode[data-node="${RUN.at}"]`); if (!n) return; const m = document.createElement('img'); m.className = 'px mapme'; m.src = skinURL(CHARS[RUN.char].spr, RUN.skin); m.style.left = n.style.left; m.style.top = n.style.top; n.parentNode.appendChild(m); }
 // ===== CHARACTER ANIMATION & SPECIAL MOVES =====
-function heroPose(frame, ms = 600) { const h = $('.hsp'); if (!h || !RUN) return; h.src = heroSrc(frame); h.dataset.pose=frame; clearTimeout(window.__poseT); if (ms) window.__poseT = setTimeout(() => { const x = $('.hsp'); if (x) { x.src = heroSrc('idle'); x.dataset.pose='idle'; } }, ms); }
-setInterval(() => { const h = $('.hsp'); if (!h || !RUN || RM() || h.getAttribute('src') !== heroSrc('idle')) return; h.src = heroSrc('blink'); setTimeout(() => { const x = $('.hsp'); if (x && x.getAttribute('src') === heroSrc('blink')) x.src = heroSrc('idle'); }, 140); }, 3300);
+let WQ_POSE = {run:null, type:'idle', start:0, end:0};
+function currentHeroPose() {
+  if (!RUN || WQ_POSE.run !== RUN || (WQ_POSE.end && Date.now() >= WQ_POSE.end)) return 'idle';
+  return WQ_POSE.type;
+}
+function currentHeroFrame() {
+  const pose = currentHeroPose(), t = Date.now() - WQ_POSE.start;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || window.__fast) return pose === 'atk' ? 'atk' : pose;
+  if (pose === 'idle') { const idle = Date.now()%2400; return idle>2090 && idle<2260 ? 'blink' : idle>1050 && idle<1810 ? 'idle-b' : 'idle-a'; }
+  if (pose === 'atk') return t < 145 ? 'windup' : t < 355 ? 'atk' : t < 620 ? 'follow' : 'idle-a';
+  if (pose === 'hurt') return t < 290 ? 'hurt' : 'guard';
+  if (pose === 'guard') return 'guard';
+  if (pose === 'win') return t<170 ? 'guard' : 'win';
+  return pose;
+}
+function tickHero() {
+  if (!RUN) return; const h = $('.hsp'); if (!h) return;
+  const frame = currentHeroFrame(), src = heroSrc(frame);
+  if (h.getAttribute('src') !== src) h.src = src;
+  h.dataset.pose = currentHeroPose();
+}
+function heroPose(frame, ms = 600) {
+  if (!RUN || !$('.hsp')) return;
+  WQ_POSE = {run:RUN,type:frame,start:Date.now(),end:ms ? Date.now()+ms : 0};
+  tickHero();
+}
+setInterval(() => { if (!document.hidden) tickHero(); }, 85);
 function fxAfterimages(el, n = 3, dx = 40) { if (RM() || !el) return; const r = el.getBoundingClientRect();
   for (let i = 0; i < n; i++) { const g = document.createElement('img'); g.src = el.src; g.className = 'px ghost'; g.style.cssText = `left:${r.left + dx * (i + 1) / n}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;animation-delay:${i * 50}ms`; $('#fx').appendChild(g); setTimeout(() => g.remove(), 500 + i * 50); } }
-async function heroAttack(big) { const h = $('.hsp'); if (!h) return; heroPose('atk', 750); if (RM()) return; anim(h, 'windup', 170); await sleep(150); anim(h, big ? 'dashbig' : 'dash', 420); fxAfterimages(h, big ? 4 : 2, big ? 70 : 40); if (RUN.char === 'runner') fxSpeedLines(380); }
+async function heroAttack(big) { const h = $('.hsp'); if (!h) return; heroPose('atk', 790); if (RM()) return; anim(h, 'windup', 170); await sleep(150); tickHero(); anim(h, big ? 'dashbig' : 'dash', 420); fxAfterimages(h, big ? 4 : 2, big ? 70 : 40); if (RUN.char === 'runner') fxSpeedLines(380); }
 function heroHurt() { heroPose('hurt', 450); const h = $('.hsp'); if (h && !RM()) { anim(h, 'knock', 380); } }
 async function heroWin() { heroPose('win', 0); const h = $('.hsp'); if (h && !RM()) { h.style.animation = 'cheer .5s ease-in-out 2'; } }
 function screenFlash(color = '#fff', ms = 160) { if (RM()) return; const f = fxEl('sflash', 0, 0, `background:${color}`); setTimeout(() => f.remove(), ms + 200); }
 async function hitStop(ms = 80) { if (RM()) return; document.body.classList.add('hitstop'); await sleep(ms); document.body.classList.remove('hitstop'); }
 function fxSpeedLines(ms = 500) { if (RM()) return; const s = fxEl('speedl', 0, 0); setTimeout(() => s.remove(), ms); }
-function fxBigSlash(el, color = '#fff') { if (RM() || !el) return; const [x, y] = center(el); ['-35deg', '35deg'].forEach((r, i) => { const s = fxEl('bigslash', x, y, `--rot:${r};--c:${color};animation-delay:${i * 90}ms`); setTimeout(() => s.remove(), 600); }); }
-function fxFlames(el) { if (RM() || !el) return; const [x, y, r] = center(el); for (let i = 0; i < 18; i++) { const f = fxEl('flame', x + (Math.random() - .5) * r.width * .8, y + r.height * .25, `animation-delay:${i * 35}ms;--s:${.6 + Math.random() * .8}`); setTimeout(() => f.remove(), 1100); } }
-function fxVortex(el) { if (RM() || !el) return Promise.resolve(); const [x, y] = center(el); const v = fxEl('vortex', x, y); return new Promise(res => setTimeout(() => { v.remove(); res(); }, 750)); }
-function fxWave() { if (RM()) return Promise.resolve(); const f = $('.field'); if (!f) return Promise.resolve(); const r = f.getBoundingClientRect(); const w = fxEl('wave', r.left, r.top, `width:${r.width}px;height:${r.height}px`); return new Promise(res => setTimeout(() => { w.remove(); res(); }, 650)); }
+function fxBigSlash(el, color = '#fff') { if (RM() || !el) return;
+  if(wqArtFx('slash',el,{scale:1.55,angle:-18,ms:540})){wqArtFx('slash',el,{scale:1.35,angle:58,delay:95,ms:460}); if(window.WQ_ACTION) WQ_ACTION.particles(el,color,16,1.1); return;}
+  const [x, y] = center(el); ['-35deg', '35deg'].forEach((r, i) => { const s = fxEl('bigslash', x, y, `--rot:${r};--c:${color};animation-delay:${i * 90}ms`); setTimeout(() => s.remove(), 600); }); }
+function fxFlames(el) { if (!el) return; wqArtFx('fire',el,{scale:1.28,angle:-76,ms:800}); if(RM()) return; const [x, y, r] = center(el); for (let i = 0; i < 18; i++) { const f = fxEl('flame', x + (Math.random() - .5) * r.width * .8, y + r.height * .25, `animation-delay:${i * 35}ms;--s:${.6 + Math.random() * .8}`); setTimeout(() => f.remove(), 1100); } }
+function fxVortex(el) { if (RM() || !el) return Promise.resolve(); const [x, y] = center(el); if(wqArtFx('vortex',el,{scale:1.8,ms:750})) return sleep(750); const v = fxEl('vortex', x, y); return new Promise(res => setTimeout(() => { v.remove(); res(); }, 750)); }
+function fxWave() { if (RM()) return Promise.resolve(); const f = $('.field'); if (!f) return Promise.resolve(); const r = f.getBoundingClientRect(); const art = wqArtFx('wave',[r.left+r.width*.54,r.top+r.height*.55],{scale:2.6,max:440,ms:640}); if(art){document.querySelectorAll('.enemy:not(.dead)').forEach((e,i)=>wqArtFx('wave',e,{scale:1.35,delay:i*85,ms:600}));return sleep(650)} const w = fxEl('wave', r.left, r.top, `width:${r.width}px;height:${r.height}px`); return new Promise(res => setTimeout(() => { w.remove(); res(); }, 650)); }
 function fxMeteors(els) { if (RM()) return Promise.resolve(); return Promise.all(els.filter(Boolean).map((el, i) => new Promise(res => { const [x, y] = center(el); const m = document.createElement('img'); m.src = spr('meteor'); m.className = 'px meteorfx'; m.style.cssText = `left:${x}px;top:${y}px`; $('#fx').appendChild(m);
   const a = m.animate([{ transform: 'translate(220px,-360px) scale(.6) rotate(0)', opacity: 0 }, { opacity: 1, offset: .2 }, { transform: 'translate(-50%,-50%) scale(1.1) rotate(-30deg)', opacity: 1 }], { duration: 420, delay: i * 120, easing: 'ease-in', fill: 'backwards' }); a.onfinish = () => { m.remove(); fxRing(el, '#ff8c42', true); fxFlames(el); res(); }; }))); }
 function fxCharge(name, from, to) { if (RM() || !from || !to) return Promise.resolve(); const [x1, y1] = center(from), [x2] = center(to); const b = document.createElement('img'); b.src = spr(name); b.className = 'px chargefx'; b.style.cssText = `left:${x1}px;top:${y1}px`; $('#fx').appendChild(b);
   return new Promise(res => { const a = b.animate([{ transform: 'translate(-50%,-50%) scaleX(-1) translateX(40px)', opacity: 0 }, { opacity: 1, offset: .15 }, { transform: `translate(calc(-50% + ${x2 - x1}px),-50%) scaleX(-1)`, opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.5,0,.9,.5)' }); a.onfinish = () => { b.remove(); fxRing(to, '#fff', true); res(); }; }); }
 function fxRulerDrop(el) { if (RM() || !el) return Promise.resolve(); const [x, y, r] = center(el); const k = fxEl('rulerfx', x, y - r.height * .1); return new Promise(res => setTimeout(() => { burst(el, '#c9a36a', 16); fxRing(el, '#ffd23f', true); res(); setTimeout(() => k.remove(), 350); }, 330)); }
-function fxBeam(el, color = '#ffd23f') { if (RM() || !el) return; const [x, , r] = center(el); const b = fxEl('beam', x, 0, `--c:${color};width:${r.width * 1.3}px;height:${r.bottom}px`); setTimeout(() => b.remove(), 1000); for (let i = 0; i < 14; i++) setTimeout(() => burst(el, i % 2 ? '#fff' : color, 3), i * 50); }
-function fxDome(el) { if (RM() || !el) return; const [x, y, r] = center(el); const d = fxEl('dome', x, y, `width:${r.width * 2.2}px;height:${r.width * 2.2}px`); setTimeout(() => d.remove(), 1200); [0, 150, 300].forEach(t => setTimeout(() => fxRing(el, '#8ec5ff', true), t)); }
-function fxLightning(el) { if (RM() || !el) return; const [x, y] = center(el); const l = fxEl('bolt', x, y); setTimeout(() => l.remove(), 450); }
+function fxBeam(el, color = '#ffd23f') { if (RM() || !el) return; wqArtFx('rune',el,{scale:1.75,ms:900}); const [x, , r] = center(el); const b = fxEl('beam', x, 0, `--c:${color};width:${r.width * 1.3}px;height:${r.bottom}px`); setTimeout(() => b.remove(), 1000); for (let i = 0; i < 14; i++) setTimeout(() => burst(el, i % 2 ? '#fff' : color, 3), i * 50); }
+function fxDome(el) { if (RM() || !el) return; wqArtFx('shield',el,{scale:1.8,ms:1100}); const [x, y, r] = center(el); const d = fxEl('dome', x, y, `width:${r.width * 2.2}px;height:${r.width * 2.2}px`); setTimeout(() => d.remove(), 1200); [0, 150, 300].forEach(t => setTimeout(() => fxRing(el, '#8ec5ff', true), t)); }
+function fxLightning(el) { if (RM() || !el) return; if(wqArtFx('lightning',el,{scale:1.5,ms:470})) return; const [x, y] = center(el); const l = fxEl('bolt', x, y); setTimeout(() => l.remove(), 450); }
 // anime-style cut-in for skills
 function fxCutin(title, sub, color = '#ffd23f') { if (RM() || !RUN) return Promise.resolve(); AU.sfx('buff'); [0, 1, 2, 3].forEach(i => setTimeout(() => AU.tone(330 * Math.pow(1.335, i), .14, 'square', .12), i * 70));
   const c = document.createElement('div'); c.className = 'cutin'; c.style.setProperty('--c', color);
@@ -2392,6 +2425,7 @@ function fxCutin(title, sub, color = '#ffd23f') { if (RM() || !RUN) return Promi
 // ===== MOVE LIBRARY: every card & every enemy gets its own animation =====
 const picHTML = (n, w = 56) => `<img class="px" src="${pic(n)}" style="width:${w}px;height:auto" alt="">`;
 const sprHTML = (n, w = 64) => `<img class="px" src="${spr(n)}" style="width:${w}px;height:auto" alt="">`;
+const actionIcon = (id,w=78) => window.WQ_ART && WQ_ART.cards[id] ? `<img class="px" src="${WQ_ART.cards[id]}" style="width:${w}px;height:${w}px" alt="">` : '';
 const txtHTML = (t, c = '#fff', s = 34) => `<span class="ftxt" style="color:${c};font-size:${s}px">${t}</span>`;
 function fxThrow(html, from, to, o = {}) { if (RM() || !from || !to) return Promise.resolve();
   const [x1, y1] = Array.isArray(from) ? from : center(from), [x2, y2] = Array.isArray(to) ? to : center(to); const d = document.createElement('div'); d.className = 'thrown'; d.innerHTML = html; d.style.cssText = `left:${x1}px;top:${y1}px`; $('#fx').appendChild(d);
@@ -2414,7 +2448,7 @@ function fxGeyser(el) { if (RM() || !el) return; const [x, , r] = center(el); co
 function fxStampede(name, n = 3) { if (RM()) return Promise.resolve(); const f = $('.field'); if (!f) return Promise.resolve(); const r = f.getBoundingClientRect();
   return Promise.all(Array.from({ length: n }, (_, i) => new Promise(res => { const c = document.createElement('img'); c.src = spr(name); c.className = 'px stampede'; c.style.cssText = `left:${r.left - 120}px;top:${r.top + r.height * (.35 + i * .15)}px`; $('#fx').appendChild(c);
     const a = c.animate([{ transform: 'translateX(0) scaleX(-1)' }, { transform: `translateX(${r.width + 240}px) scaleX(-1) translateY(-10px)` }], { duration: 650, delay: i * 120, easing: 'linear', fill: 'backwards' }); a.onfinish = () => { c.remove(); res(); }; }))); }
-function fxWall(el, kind = 'hex') { if (RM() || !el) return; const [x, y, r] = center(el); const w = fxEl('wallfx ' + kind, x + r.width * .55, y, `height:${r.height * 1.3}px`); if (kind === 'shell') w.innerHTML = sprHTML('turtle', r.width * 1.1); if (kind === 'book') w.innerHTML = picHTML('book', r.width * .9); setTimeout(() => w.remove(), 900); }
+function fxWall(el, kind = 'hex') { if (RM() || !el) return; if(kind==='hex'&&wqArtFx('shield',el,{scale:1.45,ms:900})) return; const [x, y, r] = center(el); const w = fxEl('wallfx ' + kind, x + r.width * .55, y, `height:${r.height * 1.3}px`); if (kind === 'shell') w.innerHTML = sprHTML('turtle', r.width * 1.1); if (kind === 'book') w.innerHTML = picHTML('book', r.width * .9); setTimeout(() => w.remove(), 900); }
 function fxStars(el, n = 6) { if (RM() || !el) return Promise.resolve(); const [x, y] = center(el); return Promise.all(Array.from({ length: Math.min(n, 14) }, (_, i) => fxThrow(picHTML('star', 30), [x + (Math.random() - .5) * 200, y - 300], [x + (Math.random() - .5) * 40, y], { arc: 0, dur: 360, delay: i * 60, spin: 360, ring: i % 3 === 0, trail: '#ffd23f' }))); }
 function fxCrosshair(el) { if (RM() || !el) return Promise.resolve(); const [x, y] = center(el); const c = fxEl('xhair', x, y); return new Promise(res => setTimeout(() => { c.remove(); res(); }, 620)); }
 function fxToEnergy(from, html) { const en = $('.energy'); if (!en) return Promise.resolve(); return Promise.all([0, 1, 2].map(i => fxThrow(html, from, en, { delay: i * 80, dur: 420, arc: 120, trail: '#ffd23f', ring: i === 2 }))).then(() => anim(en, 'pop', 350)); }
@@ -2423,14 +2457,14 @@ function fxBolt2(a, b, color = '#ff8fc7') { if (RM() || !a || !b) return; const 
 function fxShockText(el, text) { if (RM() || !el) return; const [x, y] = center(el); for (let i = 0; i < 3; i++) setTimeout(() => fxRing(el, '#ff5a1f', true), i * 110); const t = fxEl('shout', x, y - 40); t.textContent = text; setTimeout(() => t.remove(), 900); }
 // card move table: (ctx, hitIndex) -> promise ; ctx = { hero, tEls, word, st }
 const CARD_MOVES = {
-  punch: (c) => fxThrow(txtHTML('👊', '#fff', 56), c.hero, c.tEls[0], { spin: -20, trail: '#ffd23f', s1: 1.6, bigRing: true }),
-  twin: (c, h) => fxThrow(txtHTML('👊', '#fff', 46), c.hero, c.tEls[0], { arc: h ? -30 : 110, spin: h ? 30 : -30, trail: h ? '#6fe7f5' : '#ffd23f', dur: 280 }),
+  punch: (c) => fxThrow(actionIcon('punch',76)||txtHTML('👊','#fff',56), c.hero, c.tEls[0], { spin: -20, trail: '#ffd23f', s1: 1.6, bigRing: true }),
+  twin: (c, h) => fxThrow(actionIcon('twin',64)||txtHTML('👊','#fff',46), c.hero, c.tEls[0], { arc: h ? -30 : 110, spin: h ? 30 : -30, trail: h ? '#6fe7f5' : '#ffd23f', dur: 280 }),
   listen: (c) => fxSoundRings(c.hero, c.tEls[0]),
   order: (c) => fxLetters(c.word, c.hero, c.tEls[0], '#ff5a7a'),
   spell: async (c) => { await fxLetters(c.word, c.hero, c.tEls[0], '#ff8c42'); fxBigSlash(c.tEls[0], '#ff8c42'); },
   clock: async (c) => { await fxAbove(c.tEls[0], `<img class="px spinclock" src="${pic('clock')}" alt="">`, 520); fxComic(c.tEls[0], 'RING RING!', '#ffd23f'); fxLightning(c.tEls[0]); },
   qa: (c) => fxThrow(txtHTML('?', '#5fd38a', 64), c.hero, c.tEls[0], { spin: 720, trail: '#5fd38a', s1: 1.8, bigRing: true }).then(() => fxComic(c.tEls[0], '!!', '#5fd38a')),
-  magnify: async (c) => { await fxCrosshair(c.tEls[0]); fxThrow(picHTML('magnify', 50), c.hero, c.tEls[0], { trail: '#6fe7f5', dur: 300 }); await sleep(260); },
+  magnify: async (c) => { await fxCrosshair(c.tEls[0]); fxThrow(actionIcon('magnify',66)||picHTML('magnify',50), c.hero, c.tEls[0], { trail: '#6fe7f5', dur: 300 }); await sleep(260); },
   chilli: (c) => fxThrow(sprHTML('chilli', 56), c.hero, c.tEls[0], { spin: 540, trail: '#ff5a1f', bigRing: true }).then(() => fxFlames(c.tEls[0])),
   timemac: async (c) => { fxAfterimages(c.hero, 4, -60); await fxAbove(c.tEls[0], `<img class="px rewind" src="${pic('clock')}" alt="">`, 520); fxThrow(txtHTML('⟲', '#b56cf0', 60), c.hero, c.tEls[0], { spin: -720, trail: '#b56cf0' }); await sleep(330); },
   combo: (c) => fxStars(c.tEls[0], 3 + (CB ? CB.combo : 3)),
@@ -2450,8 +2484,8 @@ const CARD_MOVES = {
   translate: async (c) => { fxWall(c.hero, 'book'); await fxCardsFly(c.hero); },
   dodge: async (c) => { const h = c.hero; if (h && !RM()) anim(h, 'flip', 600); fxAfterimages(h, 3, -50); await sleep(300); fxWall(h, 'hex'); },
   matchd: async (c) => { fxWall(c.hero, 'hex'); await fxCardsFly(c.hero); },
-  milktea: (c) => fxDrop(picHTML('juice', 60), c.hero, { trail: '#ff8fc7' }).then(() => fxHeal(c.hero)),
-  panadol: (c) => fxDrop(picHTML('heal', 56), c.hero, { spin: 360, trail: '#e2435b' }),
+  milktea: (c) => fxDrop(actionIcon('milktea',76)||picHTML('juice',60), c.hero, { trail: '#ff8fc7' }).then(() => fxHeal(c.hero)),
+  panadol: (c) => fxDrop(actionIcon('panadol',76)||picHTML('heal',56), c.hero, { spin: 360, trail: '#e2435b' }),
   lemon: (c) => fxToEnergy(c.hero, txtHTML('🍋', '#fff', 34)),
   book: async (c) => { await fxAbove(c.hero, `<img class="px openbook" src="${pic('book')}" alt="">`, 380); await fxCardsFly(c.hero); },
   compare: async (c) => { fxGrow(c.hero); fxShockText(c.hero, 'STRONGER!'); await sleep(450); },
@@ -2743,7 +2777,7 @@ function renderCombat() {
   setScreen(`${topBar()}<div class="scr battle"><div class="field field-n${al.length}" style="background-image:linear-gradient(#0000 55%,#0b081499),url('${sceneURL(actN)}')"><div class="hero ${CB.intro ? 'enter' : ''}"><div class="chips">${statusChips(p, 1)}</div>${heroImg('hsp')}<div class="hpbar me"><i style="width:${RUN.hp / RUN.max * 100}%"></i><span>${RUN.hp}/${RUN.max}</span></div></div><div class="enemies n${CB.enemies.length}">${enemiesH}</div></div>
   <div class="combo ${CB.combo >= 3 ? 'hot' : ''} ${CB.combo >= 8 ? 'fire' : ''}"><span class="pxf">COMBO ${CB.combo}</span>${CB.combo > 1 ? `<small>sát thương ×${comboMult.toFixed(1)}</small>` : '<small>trả lời đúng liên tiếp để tăng sát thương</small>'}</div>
   <div class="hand" style="--n:${Math.max(4, CB.hand.length)}">${handH || '<div class="muted small">Hết bài trên tay – bấm Kết thúc lượt</div>'}</div>
-  <div class="cbar"><div class="energy ${CB.energy > 0 ? 'has' : ''}" title="Năng lượng">${icoImg('bolt')}<b>${CB.energy}/${CB.maxE}</b></div><button class="skillb ${CB.skillUsed ? 'used' : ''}" id="skB" ${CB.skillUsed || BUSY ? 'disabled' : ''} title="${esc(CHARS[RUN.char].sk[1])}">${CHARS[RUN.char].sk[0]}<small>${CB.skillUsed ? 'đã dùng' : '1 lần/trận'}</small></button><div class="piles small muted">Rút: ${CB.draw.length} · Bỏ: ${CB.disc.length}</div><button class="btn pri endt ${!BUSY && !CB.hand.some(c => cardStat(c.id, c.up).c <= CB.energy) ? 'nudge' : ''}" id="endT" ${BUSY ? 'disabled' : ''}>Kết thúc lượt ▶</button></div></div>`, 'battlemode' + (RUN.hp / RUN.max < .3 ? ' lowhp' : '')); CB.intro = false;
+  <div class="cbar"><div class="energy ${CB.energy > 0 ? 'has' : ''}" title="Năng lượng">${icoImg('bolt')}<b>${CB.energy}/${CB.maxE}</b></div><button class="skillb ${CB.skillUsed ? 'used' : ''}" id="skB" ${CB.skillUsed || BUSY ? 'disabled' : ''} title="${esc(CHARS[RUN.char].sk[1])}">${CHARS[RUN.char].sk[0]}<small>${CB.skillUsed ? 'đã dùng' : '1 lần/trận'}</small></button><div class="piles small muted">Rút: ${CB.draw.length} · Bỏ: ${CB.disc.length}</div><button class="projector-btn" id="projectorB" aria-pressed="${!!SETTINGS.big}" title="Bật hoặc tắt chữ cực lớn cho máy chiếu">Aa ${SETTINGS.big ? 'Cực lớn' : 'Chữ lớn'}</button><button class="btn pri endt ${!BUSY && !CB.hand.some(c => cardStat(c.id, c.up).c <= CB.energy) ? 'nudge' : ''}" id="endT" ${BUSY ? 'disabled' : ''}>Kết thúc lượt ▶</button></div></div>`, 'battlemode' + (RUN.hp / RUN.max < .3 ? ' lowhp' : '')); CB.intro = false;
   bindTop();
   document.querySelectorAll('.enemy[data-ei]').forEach(b => b.onclick = () => { const i = +b.dataset.ei; const e = CB.enemies[i]; if (CB.target === i || aliveE().length === 1) { const [, , tip] = intentText(e); toast(`<b>${esc(e.d.n)}</b>: ${esc(tip)}`, 2600); } CB.target = i; AU.sfx('click'); renderCombat(); });
   document.querySelectorAll('.card').forEach(b => { let t = 0, long = false; const i = +b.dataset.ci;
@@ -2754,14 +2788,17 @@ function renderCombat() {
   const hs = $('.hero'); if (hs) hs.onclick = () => { const p = CB.p, L = []; if (p.block) L.push(`🛡 Khiên ${p.block}: chặn sát thương lượt này`); if (p.str) L.push(`💪 Sức mạnh ${p.str}: +${p.str} sát thương mỗi đòn`); if (p.weak) L.push(`😰 Run Rẩy ${p.weak} lượt: gây ít sát thương hơn 25%`); if (p.vuln) L.push(`💔 Yếu Đuối ${p.vuln} lượt: bị đánh đau hơn 50%`); if (p.burn) L.push(`🔥 Đốt ${p.burn}: mất máu đầu lượt`); if (p.rush) L.push(`⏱ Hối thúc ${p.rush} lượt: ít thời gian trả lời hơn`); L.push(`Combo ${CB.combo}: sát thương ×${(1 + .1 * Math.min(Math.max(0, CB.combo - 1), 10)).toFixed(1)}`); toast(L.join('<br>'), 3500); };
   $('#endT').onclick = () => { if (!BUSY) endTurn(); };
   $('#skB').onclick = () => useSkill();
+  $('#projectorB').onclick = () => { SETTINGS.big = !SETTINGS.big; saveSettings(); applyBig(); const b=$('#projectorB'); b.setAttribute('aria-pressed',String(SETTINGS.big)); b.textContent='Aa '+(SETTINGS.big?'Cực lớn':'Chữ lớn'); };
 }
 function hurtPlayer(dmg, pierce, label) { let d = dmg; if (!pierce) { const b = Math.min(CB.p.block, d); CB.p.block -= b; d -= b; if (b > 0) { floatText($('.hsp'), `-${b}🛡`, 'blk'); AU.sfx('block'); } }
   if (d > 0) { RUN.hp -= d; heroHurt(); if (d >= 8) fxComic($('.hsp'), pick(['OUCH!', 'ÁI DA!', 'UI!', 'AU!']), '#ff5a7a'); fxRing($('.hsp'), '#e2435b'); floatText($('.hsp'), `-${d}`, 'dmg'); AU.sfx(d >= 15 ? 'bighit' : 'hit'); anim($('.hsp'), 'shake', 350); if (d >= 15) screenShake(); flashRed(); }
   if (label) floatText($('.hsp'), label, 'lbl');
   if (RUN.hp <= 0 && hasRelic('panadolR')) { RUN.relics.splice(RUN.relics.indexOf('panadolR'), 1); RUN.hp = Math.round(RUN.max * .4); toast('💊 Vỉ Panadol cứu bạn! Hồi 40% máu.'); AU.sfx('heal'); } }
 function comboBanner(n) { if (window.__fast) return; const d = document.createElement('div'); d.className = 'cbanner'; d.innerHTML = `<span class="pxf">COMBO ×${n}!</span><small>${n >= 15 ? 'KHÔNG THỂ CẢN PHÁ!' : n >= 10 ? 'SIÊU ĐỈNH!' : 'TUYỆT VỜI!'}</small>`; document.body.appendChild(d); [0, 1, 2].forEach(i => setTimeout(() => AU.tone(660 * Math.pow(1.26, i), .12, 'square', .12), i * 90)); setTimeout(() => d.remove(), 1500); }
-function slash(el) { if (!el || window.__fast) return; const r = el.getBoundingClientRect(); const s = document.createElement('div'); s.className = 'slash'; s.style.left = r.left + r.width / 2 + 'px'; s.style.top = r.top + r.height * .45 + 'px'; s.style.setProperty('--rot', (Math.random() * 60 - 50) + 'deg'); $('#fx').appendChild(s); setTimeout(() => s.remove(), 300); }
-function flashRed() { const f = document.createElement('div'); f.className = 'redflash'; $('#fx').appendChild(f); setTimeout(() => f.remove(), 400); }
+function slash(el) { if (!el || window.__fast || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if(wqArtFx('impact',el,{scale:1.13,ms:410})){if(!RM() && window.WQ_ACTION) WQ_ACTION.particles(el,'#ffd691',10,.9);return}
+  if(RM()) return; const r = el.getBoundingClientRect(); const s = document.createElement('div'); s.className = 'slash'; s.style.left = r.left + r.width / 2 + 'px'; s.style.top = r.top + r.height * .45 + 'px'; s.style.setProperty('--rot', (Math.random() * 60 - 50) + 'deg'); $('#fx').appendChild(s); setTimeout(() => s.remove(), 300); }
+function flashRed() { if(RM()) return; const f = document.createElement('div'); f.className = 'redflash'; $('#fx').appendChild(f); setTimeout(() => f.remove(), 400); }
 function hurtEnemy(e, dmg, pierce) { let d = dmg; if (!pierce) { const b = Math.min(e.block, d); e.block -= b; d -= b; if (b > 0) floatText(enemyEl(e), `-${b}🛡`, 'blk'); } e.hp = Math.max(0, e.hp - d); const el = enemyEl(e);
   if (d > 0) { slash(el); floatText(el, `-${d}`, d >= 20 ? 'dmg big' : 'dmg'); anim(el && el.querySelector('.esp'), 'hitf', 380); burst(el, '#ffd23f', d >= 20 ? 18 : 8); } if (e.hp <= 0) { burst(el, '#ffd23f', 22); burst(el, '#fff', 10); fxRing(el, '#ffd23f', true); fxCoins(el, e.d.boss ? 12 : e.d.elite ? 8 : 5); if (e.id === 'goldpig' && !e.fled) { CB.goldBonus = (CB.goldBonus || 0) + 70; toast('💰 Bắt được Heo Đất Vàng! +70 vàng'); AU.sfx('coin'); } RUN.stats.kills++; META.seen = META.seen || {}; META.seen[e.id] = (META.seen[e.id] || 0) + 1; if (el) el.classList.add('dying'); AU.sfx('bighit'); }
   else if (e.d.phase && !e.phased && e.hp <= e.max / 2) { e.phased = true; const P = e.d.phase; if (P.str) e.str += P.str; if (P.block) e.block += P.block; if (P.charge) e.charge += P.charge; if (P.summon && CB.enemies.filter(x => x.hp > 0).length < 3) { const ne = mkEnemy(P.summon); chooseIntent(ne); CB.enemies.push(ne); }
@@ -2802,14 +2839,17 @@ async function applyCard(st, target, fast, dbl) {
     const mv = CARD_MOVES[st.id]; if (['blackhole', 'bash', 'spell'].includes(st.id)) big = true;
     for (let h = 0; h < hits; h++) {
       const ctx = { hero, tEls: live().map(enemyEl).filter(Boolean), word: st.word, st };
+      if(h>0) heroPose('atk',520);
+      const accent = ({order:'rune',listen:'lightning',clock:'lightning',qa:'rune',magnify:'rune',timemac:'rune',combo:'rune',matchc:'lightning',shout:'rune',wind:'lightning'})[st.id];
       if (mv) { if (h === 0 || ['twin', 'whip', 'matchc'].includes(st.id)) await runFx(() => mv(ctx, h)); }
       else await runFx(() => Promise.all(live().map(e => fxProjectile(hero, enemyEl(e), QC[st.q] || '#ffd23f', hits > 1 ? 16 : 24))));
+      if(accent) ctx.tEls.forEach(el=>wqArtFx(accent,el,{scale:1.3,ms:570}));
       for (const e of targets) { if (!e || e.hp <= 0) continue; const d = Math.floor((base + CB.p.str + bonus) * mult * (e.vuln > 0 ? 1.5 : 1)); hurtEnemy(e, d); if (d >= 15 || big) { fxBigSlash(enemyEl(e), '#fff'); big = true; } }
       if (h === hits - 1 && ctx.tEls[0]) fxComic(ctx.tEls[0], st.word && st.word.length <= 12 ? st.word.toUpperCase() + '!' : pick(COMIC));
       AU.sfx(st.aoe || big ? 'bighit' : 'hit'); if (big) { screenFlash('#fff', 90); await hitStop(90); screenShake(); } if (hits > 1) await sleep(170); }
     if (st.aoe) screenShake(); await sleep(250);
   }
-  if (!st.dmg && !st.comboDmg && CARD_MOVES[st.id]) { if (st.burn || st.weak || st.vuln) await heroAttack(false); else heroPose('win', 700); await runFx(() => CARD_MOVES[st.id]({ hero, tEls: aliveE().map(enemyEl).filter(Boolean), word: st.word, st }, 0)); }
+  if (!st.dmg && !st.comboDmg && CARD_MOVES[st.id]) { if (st.burn || st.weak || st.vuln) await heroAttack(false); else heroPose('guard', 750); await runFx(() => CARD_MOVES[st.id]({ hero, tEls: aliveE().map(enemyEl).filter(Boolean), word: st.word, st }, 0)); }
   if (st.block) { const b = Math.floor((st.block + (st.q === 'spell' || st.q === 'order' ? (hasRelic('pencil') ? 6 : 0) : 0)) * fastM * (CB.combo > 1 ? Math.min(1.5, 1 + .05 * (CB.combo - 1)) : 1)); CB.p.block += b; floatText(hero, `+${b}🛡`, 'blk'); fxShield(hero); AU.sfx('block'); }
   if (st.heal) { const h = Math.min(RUN.max - RUN.hp, st.heal); RUN.hp += h; floatText(hero, `+${h}❤`, 'heal'); fxHeal(hero); AU.sfx('heal'); }
   if (st.str) { CB.p.str += st.str; floatText(hero, `+${st.str}💪`, 'heal'); fxAura(hero); AU.sfx('buff'); }
@@ -2824,7 +2864,7 @@ async function applyCard(st, target, fast, dbl) {
 async function useSkill() { if (!CB || CB.skillUsed || BUSY || ASKING) return; const id = RUN.char; CB.skillUsed = true; AU.sfx('buff');
   BUSY = true; renderCombat(); const hero = () => $('.hsp');
   if (id === 'student') { await fxCutin('GIƠ TAY PHÁT BIỂU!', 'Câu hỏi tiếp theo sẽ dễ hơn', '#ffd23f'); heroPose('win', 1100); fxBeam(hero(), '#ffd23f'); CB.fifty = true; await sleep(700); toast('✋ Câu hỏi tiếp theo sẽ dễ hơn!'); }
-  else if (id === 'monitor') { await fxCutin('GIỮ TRẬT TỰ!', '+12 Khiên – cả lớp im lặng!', '#4aa3ff'); heroPose('win', 1000); fxDome(hero()); CB.p.block += 12; floatText(hero(), '+12🛡', 'blk'); AU.sfx('block'); await sleep(700); }
+  else if (id === 'monitor') { await fxCutin('GIỮ TRẬT TỰ!', '+12 Khiên – cả lớp im lặng!', '#4aa3ff'); heroPose('guard', 1000); fxDome(hero()); CB.p.block += 12; floatText(hero(), '+12🛡', 'blk'); AU.sfx('block'); await sleep(700); }
   else if (id === 'runner') { await fxCutin('TĂNG TỐC 70 KM/H!', '+1 Năng lượng, rút 1 lá', '#5fd38a'); fxSpeedLines(800); fxAfterimages(hero(), 5, 90); fxLightning(hero()); heroPose('atk', 700); CB.energy += 1; drawCards(1); await sleep(600); }
   else if (id === 'teacher') { await fxCutin('THƯỚC THẦN GIÁNG XUỐNG!', '10 sát thương lên tất cả', '#e2435b'); heroPose('atk', 900); await Promise.all(aliveE().map(e => fxRulerDrop(enemyEl(e)))); screenFlash('#fff', 120); aliveE().forEach(e => hurtEnemy(e, 10)); AU.sfx('bighit'); screenShake(); await sleep(500); }
   BUSY = false; renderCombat(); await checkEnd(); }
