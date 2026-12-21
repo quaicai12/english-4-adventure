@@ -1,6 +1,6 @@
 
 {
-// ===== CONTENT: Global Success 4 (Tập 1) + ghi chú lớp của thầy =====
+// ===== CONTENT: Global Success 4 (Tập 1 & 2) + ghi chú lớp của thầy =====
 // Nhóm nội dung (dùng cho bộ lọc chủ đề)
 const GROUPS = [
   {id:'u1', name:'Unit 1 · My friends', note:'Where are you from? · quốc gia'},
@@ -13,6 +13,7 @@ const GROUPS = [
   {id:'u8', name:'Unit 8 · My favourite subjects', note:'Why do you like...? · Because...'},
   {id:'u9', name:'Unit 9 · Our sports day', note:'When\'s your sports day? · tháng'},
   {id:'u10', name:'Unit 10 · Our summer holidays', note:'Where were you last summer? · was / were'},
+  ...WQ_CURRICULUM.units.slice(10).map((u,i)=>({id:'u'+(i+11),name:'Unit '+(i+11)+' · '+u[0],note:u[1]})),
   {id:'gbe', name:'Ngữ pháp · am/is/are · do/does · have/has', note:'Hiện tại đơn, động từ thêm s'},
   {id:'gcont', name:'Ngữ pháp · Hiện tại tiếp diễn', note:'S + am/is/are + V-ing'},
   {id:'gprep', name:'Ngữ pháp · in / on / at', note:'giới từ thời gian & nơi chốn'},
@@ -563,6 +564,14 @@ const SENTENCES = SENTENCES_RAW.trim().split('\n').map(l => { const [en, vi, w, 
 const QAS = QA_RAW.trim().split('\n').map(l => { const [q, a, intent, g] = l.split('|'); return { q, a, intent, g }; });
 const ERRORS = ERRORS_RAW.trim().split('\n').map(l => { const [s, bad, good, why, g] = l.split('|'); return { s, bad, good, why, g }; });
 
+// Expanded, deduplicated curriculum. New translations take priority for matching terms.
+for (const [target, source, key] of [[VOCAB,WQ_CURRICULUM.vocab,x=>x.g+'|'+x.en.toLowerCase()],[SENTENCES,WQ_CURRICULUM.sentences,x=>x.g+'|'+x.en.toLowerCase()],[QAS,WQ_CURRICULUM.qas,x=>x.g+'|'+x.q+'|'+x.a],[ERRORS,WQ_CURRICULUM.errors,x=>x.g+'|'+x.s]]) {
+  const merged = new Map(target.map(x=>[key(x),x]));
+  for (const x of source) merged.set(key(x),x);
+  target.splice(0,target.length,...merged.values());
+}
+const UNIT_QUIZ = [...new Map(WQ_CURRICULUM.quiz.map(x=>[[x.g,x.text,x.answer].join('|'),x])).values()];
+
 // ---------- learning memory (spaced repetition-lite) ----------
 const MEM = { data: {}, load() { try { this.data = JSON.parse(localStorage.getItem('wq_mem') || '{}'); } catch (e) { this.data = {}; } },
   save() { try { localStorage.setItem('wq_mem', JSON.stringify(this.data)); } catch (e) {} },
@@ -588,11 +597,11 @@ loadSettings(); loadCustom();
 const gOn = g => SETTINGS.groups[g] !== false;
 const anyOn = gs => gs.some(gOn);
 
-function vocabPool(filterFn) { let p = VOCAB.filter(v => gOn(v.g) && (!filterFn || filterFn(v))); if (p.length < 6) p = VOCAB.filter(v => !filterFn || filterFn(v)); return p; }
+function vocabPool(filterFn) { let p = VOCAB.filter(v => gOn(v.g) && (!filterFn || filterFn(v))); if (!p.length) p = VOCAB.filter(v => !filterFn || filterFn(v)); return p; }
 function distractVocab(v, field, n = 3) {
-  let same = VOCAB.filter(x => x.cat === v.cat && x[field] !== v[field] && x.vi !== v.vi && x.en !== v.en);
-  if (same.length < n) same = same.concat(VOCAB.filter(x => x.cat !== v.cat && x.vi !== v.vi && x.en !== v.en));
-  return uniq(sample(same, 8).map(x => x[field])).filter(t => t !== v[field]).slice(0, n);
+  let same = VOCAB.filter(x => x.cat === v.cat && norm(x[field]) !== norm(v[field]) && norm(x.vi) !== norm(v.vi) && norm(x.en) !== norm(v.en));
+  if (same.length < n) same = same.concat(VOCAB.filter(x => x.cat !== v.cat && norm(x.vi) !== norm(v.vi) && norm(x.en) !== norm(v.en)));
+  return uniq(shuffle(same).map(x => x[field])).filter(t => norm(t) !== norm(v[field])).slice(0, n);
 }
 function mc(o) { // build multiple choice with shuffled options
   const opts = shuffle(uniq([o.answer, ...o.wrong]).slice(0, (o.n || 4)));
@@ -695,15 +704,16 @@ G('spell', 'spell', null, 1, (ctx) => {
   return { kind: 'spell', mode: 'type', prompt: `Gõ tiếng Anh: "${v.vi}"`, text: hint, answer: v.en, accept: [v.en], explain: `${v.vi} = ${v.en}`, speakAfter: v.en, key: 'v:' + v.en, info: `${v.en} = ${v.vi}`, groups: [v.g] };
 });
 // PICTURES
-const picVocab = () => VOCAB.filter(v => typeof PIC_WORDS !== 'undefined' && PIC_WORDS[v.en] && gOn(v.g));
-const picVocabAll = () => VOCAB.filter(v => PIC_WORDS[v.en]);
-function picDistract(v, n = 3) { const all = picVocabAll().filter(x => x.en !== v.en && PIC_WORDS[x.en] !== PIC_WORDS[v.en]); const same = all.filter(x => x.cat === v.cat); return uniq(sample(same, n).concat(sample(all, n)).map(x => x.en)).slice(0, n); }
-const picTag = (name, cls = 'qpic') => `<img class="px ${cls}" src="${pic(name)}" alt="">`;
-G('pic', 'vocab', null, 1, () => { let pool = picVocab(); if (pool.length < 5) pool = picVocabAll(); const v = wpick(pool, x => 'v:' + x.en);
+const visualWord = v => PIC_WORDS[v.en] && !(v.g==='u19'&&v.en==='fish') && !(v.g==='u12'&&v.en==='cook');
+const picVocab = ctx => VOCAB.filter(v => visualWord(v) && gOn(v.g) && (!ctx?.vf || ctx.vf(v)));
+const picVocabAll = () => VOCAB.filter(visualWord);
+function picDistract(v, n = 3) { const all = picVocabAll().filter(x => x.en !== v.en && norm(x.vi)!==norm(v.vi) && PIC_WORDS[x.en] !== PIC_WORDS[v.en]); const same = all.filter(x => x.cat === v.cat); const seen=new Set([PIC_WORDS[v.en]]), out=[]; for(const x of shuffle(same).concat(shuffle(all))) {const art=PIC_WORDS[x.en]; if(seen.has(art))continue; seen.add(art); out.push(x.en); if(out.length===n)break;} return out; }
+const picTag = (name, cls = 'qpic') => WQ_QART.tag(name,cls);
+G('pic', 'vocab', null, 1, (ctx) => { let pool = picVocab(ctx); if (!pool.length) return null; const v = wpick(pool, x => 'v:' + x.en);
   return mc({ kind: 'vocab', prompt: 'Đây là gì? (What is it?)', html: picTag(PIC_WORDS[v.en]), text: '', answer: v.en, wrong: picDistract(v), explain: `${v.en} = ${v.vi}`, speakAfter: v.en, key: 'v:' + v.en, info: `${v.en} = ${v.vi}`, groups: [v.g] }); });
-G('listenpic', 'listen', null, 1, () => { let pool = picVocab(); if (pool.length < 5) pool = picVocabAll(); const v = wpick(pool, x => 'v:' + x.en);
+G('listenpic', 'listen', null, 1, (ctx) => { let pool = picVocab(ctx); if (!pool.length) return null; const v = wpick(pool, x => 'v:' + x.en);
   return mc({ kind: 'listen', prompt: 'Nghe và chọn hình đúng', text: '🔊', listen: true, speak: v.en, picOpts: true, answer: v.en, wrong: picDistract(v), explain: `${v.en} = ${v.vi}`, key: 'v:' + v.en, info: `${v.en} = ${v.vi}`, groups: [v.g] }); });
-G('picspell', 'spell', null, 1, () => { let pool = picVocab().filter(v => v.en.length <= 9); if (pool.length < 5) pool = picVocabAll().filter(v => v.en.length <= 9); const v = wpick(pool, x => 'v:' + x.en);
+G('picspell', 'spell', null, 1, (ctx) => { let pool = picVocab(ctx).filter(v => v.en.length <= 12); if (!pool.length) return null; const v = wpick(pool, x => 'v:' + x.en);
   const hint = v.en.split('').map((c, i) => c === ' ' ? '  ' : (i === 0 ? c : '_')).join(' ');
   return { kind: 'spell', mode: 'type', prompt: 'Nhìn hình và gõ từ tiếng Anh', html: picTag(PIC_WORDS[v.en]), text: hint, answer: v.en, accept: [v.en], explain: `${v.vi} = ${v.en}`, speakAfter: v.en, key: 'v:' + v.en, info: `${v.en} = ${v.vi}`, groups: [v.g] }; });
 // MATCH (nối từ)
@@ -717,18 +727,18 @@ const PLURAL_PIC = { ball: 'ball', book: 'book' };
 G('count', 'vocab', ['u6', 'gnum'], 1, () => { const w = pick(Object.keys(PLURAL)); const n = pick([1, 2, 3, 4, 5, 6, 7, 8, 9]); const pn = PIC_WORDS[w] || PLURAL_PIC[w] || w; const pl = PLURAL[w];
   const say = k => k === 1 ? `There is one ${w}.` : `There are ${numWord(k)} ${pl}.`; const ans = say(n);
   const wr = uniq([say(n === 9 ? 8 : n + 1), n > 1 ? say(n - 1) : say(3), n === 1 ? `There are one ${pl}.` : `There is ${numWord(n)} ${pl}.`, n === 1 ? `There is one ${pl}.` : `There are ${numWord(n)} ${w}.`]).filter(x => x !== ans);
-  return mc({ kind: 'vocab', prompt: `How many ${pl} are there?`, html: `<div class="herd">${Array.from({ length: n }, () => `<img class="px tiny" src="${pic(pn)}" alt="">`).join('')}</div>`, text: '', answer: ans, wrong: wr, explain: `${n} = ${numWord(n)}. ${n === 1 ? 'Một vật → There is one + danh từ số ít.' : 'Nhiều vật → There are + số + danh từ số nhiều (thêm s).'}`, speakAfter: ans, key: 'cnt:' + w, groups: ['u6', 'gnum'] }); });
+  return mc({ kind: 'vocab', prompt: `How many ${pl} are there?`, html: `<div class="herd">${Array.from({ length: n }, () => `${picTag(pn,'tiny')}`).join('')}</div>`, text: '', answer: ans, wrong: wr, explain: `${n} = ${numWord(n)}. ${n === 1 ? 'Một vật → There is one + danh từ số ít.' : 'Nhiều vật → There are + số + danh từ số nhiều (thêm s).'}`, speakAfter: ans, key: 'cnt:' + w, groups: ['u6', 'gnum'] }); });
 const PICSENT = [
   ['food', w => `I want some ${w}.`, ['grapes', 'chips', 'juice', 'water', 'candy', 'bread', 'cake', 'ice cream'], 'u4', 'I want some + đồ ăn/uống.'],
   ['ability', w => `I can ${w}.`, ['play the guitar', 'play the piano', 'read books', 'plant trees'], 'u5', 'I can + động từ: tôi có thể...'],
   ['weather', w => `It's ${w}.`, ['sunny', 'rainy', 'cloudy'], 'gmisc', "How's the weather? – It's + thời tiết."],
   ['animal', w => `It's a ${w}.`, ['cat', 'dog', 'duck', 'cow', 'pig', 'turtle', 'shark', 'ghost', 'buffalo', 'gorilla'], 'gmisc', "What is it? – It's a + con vật."],
 ];
-G('picsent', 'translate', ['u4', 'u5', 'gmisc'], 1, () => { const P = pick(PICSENT.filter(p => gOn(p[3])).concat(PICSENT).slice(0, 4)); const w = pick(P[2].filter(x => PIC_WORDS[x])); if (!w) return null;
+G('picsent', 'translate', ['u4', 'u5', 'gmisc'], 1, () => { const P = pick(PICSENT.filter(p => gOn(p[3]))); if(!P) return null; const w = pick(P[2].filter(x => PIC_WORDS[x])); if (!w) return null;
   const others = sample(P[2].filter(x => x !== w && PIC_WORDS[x] !== PIC_WORDS[w]), 3);
   return mc({ kind: 'translate', prompt: 'Nhìn hình và chọn câu đúng', html: picTag(PIC_WORDS[w]), text: '', answer: P[1](w), wrong: others.map(P[1]), explain: P[4], speakAfter: P[1](w), key: 'ps:' + w, groups: [P[3]] }); });
 // UNIT-SPECIFIC
-G('flag', 'qa', ['u1'], 1, () => { const cs = Object.keys(FLAG); const c = RNG() < .6 ? pick(['Britain', 'Australia', 'America', 'Viet Nam', 'Japan', 'Thailand', 'Singapore']) : pick(cs); const [nm, he] = pick([['Minh', 'He'], ['Mary', 'She'], ['Lucy', 'She'], ['Ben', 'He'], ['Hung', 'He'], ['Mai', 'She'], ['Nam', 'He'], ['Linh', 'She']]);
+G('flag', 'qa', ['u1'], 1, () => { const cs = Object.keys(FLAG); const c = RNG() < .6 ? pick(['Britain', 'Australia', 'America', 'Viet Nam', 'Japan', 'Thailand', 'Singapore', 'Malaysia']) : pick(cs); const [nm, he] = pick([['Minh', 'He'], ['Mary', 'She'], ['Lucy', 'She'], ['Ben', 'He'], ['Hung', 'He'], ['Mai', 'She'], ['Nam', 'He'], ['Linh', 'She']]);
   const others = sample(cs.filter(x => x !== c), 2); const ans = `${he}'s from ${c}.`;
   return mc({ kind: 'qa', prompt: `Nhìn lá cờ và trả lời`, html: `<img class="px qflag" src="${flagURL(c)}" alt="">`, text: `Where's ${nm} from?`, speak: `Where's ${nm} from?`, answer: ans, wrong: [`${he}'s from ${others[0]}.`, `${he}'s from ${others[1]}.`, `${he} from ${c}.`], explain: `Where's he/she from? → He's/She's from + tên nước. Cờ này là ${c}.`, speakAfter: ans, key: 'flag:' + c, info: `Cờ ${c}: ${ans}`, groups: ['u1'] }); });
 G('weekact', 'qa', ['u3'], 1, () => { const acts = sample([['play football', 'I play football.'], ['listen to music', 'I listen to music.'], ['do housework', 'I do housework.'], ['study at school', 'I study at school.'], ['read books', 'I read books.'], ['play chess', 'I play chess.'], ['stay at home', 'I stay at home.']], 3); const days = sample(DAYS, 3); const k = rnd(3);
@@ -742,8 +752,8 @@ G('wherewere', 'qa', ['u10'], 2, () => { const [nm, pr] = pick([['Lan', 'She'], 
   return mc({ kind: 'qa', prompt: 'Đọc thông tin và trả lời', html: `<div class="cal"><b>${nm} · ${when}</b><span>📍 ${pl}</span></div>`, text: `Where was ${nm} ${when}?`, speak: `Where was ${nm} ${when}?`, answer: ans, wrong: [`${pr} were ${prep} ${pl}.`, `${pr} is ${prep} ${pl}.`, `${pr} was in ${other}.`], explain: `Quá khứ: ${pr} + was. ${prep === 'at' ? 'at + địa điểm cụ thể (the beach, the campsite)' : 'in + thành phố / vùng'}.`, speakAfter: ans, key: 'ww:' + pl, groups: ['u10'] }); });
 // SPEAKING (cần micro – chỉ khi có dictation)
 G('speakword', 'speak', null, 1, (ctx) => { let pool = vocabPool(v => /^[A-Za-z' ]{2,20}$/.test(v.en)); const v = wpick(pool, x => 'v:' + x.en);
-  return { kind: 'speak', mode: 'speak', prompt: `Đọc to từ này bằng tiếng Anh · “${v.vi}”`, html: PIC_WORDS[v.en] ? picTag(PIC_WORDS[v.en]) : '', text: v.en, speak: v.en, answer: v.en, explain: `${v.en} = ${v.vi}`, key: 'v:' + v.en, info: `${v.en} = ${v.vi}`, groups: [v.g] }; });
-G('speaksent', 'speak', null, 1, () => { const pool = SENTENCES.filter(s => gOn(s.g) && s.en.split(' ').length <= 7); const s = wpick(pool.length ? pool : SENTENCES.filter(s => s.en.split(' ').length <= 7), x => 's:' + x.en);
+  return { kind: 'speak', mode: 'speak', prompt: `Đọc to từ này bằng tiếng Anh · “${v.vi}”`, html: visualWord(v) ? picTag(PIC_WORDS[v.en]) : '', text: v.en, speak: v.en, answer: v.en, explain: `${v.en} = ${v.vi}`, key: 'v:' + v.en, info: `${v.en} = ${v.vi}`, groups: [v.g] }; });
+G('speaksent', 'speak', null, 1, (ctx) => { const pool = SENTENCES.filter(s => gOn(s.g) && (!ctx?.unit || s.g === ctx.unit) && s.en.split(' ').length <= 7); const s = wpick(pool.length ? pool : SENTENCES.filter(s => s.en.split(' ').length <= 7), x => 's:' + x.en);
   return { kind: 'speak', mode: 'speak', prompt: `Đọc to câu này · “${s.vi}”`, text: s.en, speak: s.en, answer: s.en, explain: s.vi, key: 's:' + s.en, info: `${s.en} = ${s.vi}`, groups: [s.g] }; });
 // NUMBERS
 G('numword', 'vocab', ['gnum'], 1, () => { const n = 11 + rnd(90); const ans = numWord(n); const wr = uniq([numWord(n % 10 ? n + 1 : n + 10 > 100 ? n - 10 : n + 10), numWord(Math.min(100, Math.max(11, (n % 10) * 10 + Math.floor(n / 10)))), ans.replace('forty', 'fourty').replace('fifteen', 'fiveteen').replace('twelve', 'twelf'), numWord(n > 20 ? n - 1 : n + 2)]).filter(x => x !== ans);
@@ -804,7 +814,7 @@ G('pastsent', 'grammar', ['gpast'], 3, () => { const [tpl, b] = pick(PAST_SENT);
 G('can', 'qa', ['u5'], 2, () => { const [s, sub] = pick([['you', 'I'], ['he', 'he'], ['she', 'she'], ['Nam', 'he'], ['your sister', 'she'], ['they', 'they'], ['Dat', 'he']]); const act = pick(['swim', 'ride a horse', 'play the piano', 'cook', 'draw', 'roller skate', 'eat ten elephants', 'fly', 'drink lava', 'jump over a mountain', 'fight a gorilla']); const yes = RNG() < .5;
   const ans = yes ? `Yes, ${sub} can.` : `No, ${sub} can't.`; const wr = [yes ? `Yes, ${sub} can't.` : `No, ${sub} can.`, `Yes, ${sub} ${sub === 'I' ? 'do' : sub === 'they' ? 'do' : 'does'}.`, `${yes ? 'Yes' : 'No'}, ${sub} ${sub === 'I' ? 'am' : sub === 'they' ? 'are' : 'is'}.`];
   return mc({ kind: 'qa', prompt: `Trả lời: ${yes ? 'CÓ thể' : 'KHÔNG thể'}`, text: `Can ${s} ${act}?`, speak: `Can ${s} ${act}?`, answer: ans, wrong: wr, explain: `Can + S + V? → Yes, S + can. / No, S + can't.`, key: 'g:can', groups: ['u5'] }); });
-G('qa', 'qa', null, 1, () => { const pool = QAS.filter(x => gOn(x.g)); const it = wpick(pool.length ? pool : QAS, x => 'qa:' + x.q); const wr = sample(QAS.filter(x => x.intent !== it.intent && x.a !== it.a), 3).map(x => x.a);
+G('qa', 'qa', null, 1, (ctx) => { const pool = QAS.filter(x => gOn(x.g) && (!ctx?.unit || x.g === ctx.unit)); const it = wpick(pool.length ? pool : QAS, x => 'qa:' + x.q); const wr = sample(QAS.filter(x => x.intent !== it.intent && x.a !== it.a), 3).map(x => x.a);
   return mc({ kind: 'qa', prompt: 'Chọn câu trả lời đúng', text: it.q, speak: it.q, answer: it.a, wrong: wr, explain: `${it.q} → ${it.a}`, key: 'qa:' + it.q, info: `${it.q} → ${it.a}`, groups: [it.g] }); });
 G('whword', 'qa', ['u6', 'u7', 'u4', 'gcont'], 1, () => { const it = pick([['Where', "___ is your school? – It's in the city."], ['When', "___'s your birthday? – It's in May."], ['What', '___ is your name? – My name is Ben.'], ['How many', '___ buildings are there? – There are five.'], ['What time', '___ is it? – It\'s nine o\'clock.'], ['Why', '___ do you like art? – Because I want to be a painter.'], ['Who', '___ is playing chess? – Khoi is.'], ['Where', '___ were you last summer? – I was in London.'], ['How old', '___ are you? – I\'m nine.'], ['What day', '___ is it today? – It\'s Friday.']]);
   const all = ['Where', 'When', 'What', 'How many', 'Why', 'Who', 'How old', 'What day', 'What time']; const clash = (a, b) => (a.startsWith('What') && b.startsWith('What')) || (a.startsWith('How') && b.startsWith('How')) || ([a, b].includes('When') && [a, b].includes('What time'));
@@ -817,19 +827,54 @@ G('poss', 'grammar', ['gmisc'], 1, () => { const [p, ans] = pick(POSS); const th
 G('thisthese', 'grammar', ['gmisc'], 1, () => { const it = pick([['This', 'is her mom.', 'gần, số ít'], ['These', 'are my blue balls.', 'gần, số nhiều'], ['That', 'is his farm.', 'xa, số ít'], ['Those', 'are cows.', 'xa, số nhiều'], ['These', 'are their yellow chickens.', 'gần, số nhiều'], ['That', 'is Phuc\'s Saturn.', 'xa, số ít']]);
   return mc({ kind: 'grammar', prompt: `Chọn từ đúng (${it[2]})`, text: `___ ${it[1]}`, answer: it[0], wrong: ['This', 'These', 'That', 'Those'].filter(x => x !== it[0]), explain: 'This: đây (1) · These: đây là những · That: kia (1) · Those: kia là những', speakAfter: `${it[0]} ${it[1]}`, key: 'g:this:' + it[0], groups: ['gmisc'] }); });
 // sentences
-G('order', 'order', null, 1, () => { const pool = SENTENCES.filter(s => gOn(s.g) && s.en.split(' ').length <= 9); const s = wpick(pool.length ? pool : SENTENCES, x => 's:' + x.en); const words = s.en.split(' ');
+G('order', 'order', null, 1, (ctx) => { const pool = SENTENCES.filter(s => gOn(s.g) && (!ctx?.unit || s.g === ctx.unit) && s.en.split(' ').length <= 9); const s = wpick(pool.length ? pool : SENTENCES, x => 's:' + x.en); const words = s.en.split(' ');
   let tiles = shuffle(words); let tries = 0; while (tiles.join(' ') === s.en && tries++ < 5) tiles = shuffle(words);
   return { kind: 'order', mode: 'order', prompt: 'Xếp thành câu đúng', text: s.vi, tiles, answer: s.en, explain: `${s.vi} → ${s.en}`, speakAfter: s.en, key: 's:' + s.en, info: `${s.en} = ${s.vi}`, groups: [s.g] }; });
-G('translate', 'translate', null, 1, () => { const pool = SENTENCES.filter(s => gOn(s.g) && s.wrong.length >= 2); const s = wpick(pool.length ? pool : SENTENCES.filter(x => x.wrong.length >= 2), x => 's:' + x.en);
+G('translate', 'translate', null, 1, (ctx) => { const pool = SENTENCES.filter(s => gOn(s.g) && (!ctx?.unit || s.g === ctx.unit) && s.wrong.length >= 2); const s = wpick(pool.length ? pool : SENTENCES.filter(x => x.wrong.length >= 2), x => 's:' + x.en);
   return mc({ kind: 'translate', prompt: 'Câu tiếng Anh nào đúng?', text: s.vi, answer: s.en, wrong: s.wrong, explain: `Đáp án: ${s.en}`, speakAfter: s.en, key: 's:' + s.en, info: `${s.en} = ${s.vi}`, groups: [s.g] }); });
-G('error', 'error', null, 1, () => { const pool = ERRORS.filter(e => gOn(e.g)); const e = wpick(pool.length ? pool : ERRORS, x => 'e:' + x.s); const words = e.s.replace(/[.?!]$/, '').split(' ');
+G('error', 'error', null, 1, (ctx) => { const pool = ERRORS.filter(e => gOn(e.g) && (!ctx?.unit || e.g === ctx.unit)); const e = wpick(pool.length ? pool : ERRORS, x => 'e:' + x.s); const words = e.s.replace(/[.?!]$/, '').split(' ');
   return { kind: 'error', mode: 'pick', prompt: 'Chạm vào TỪ SAI trong câu', text: e.s, tiles: words, answer: e.bad, explain: `"${e.bad}" → "${e.good}". ${e.why}`, speakAfter: e.s.replace(e.bad, e.good), key: 'e:' + e.s, info: `${e.s} → sửa: ${e.bad} → ${e.good}`, groups: [e.g] }; });
 
 // kind aliases used by cards
 const KIND_ALIAS = { any: null, vocab: ['vocab'], listen: ['listen'], spell: ['spell'], grammar: ['grammar'], qa: ['qa'], order: ['order'], translate: ['translate'], time: ['time'], error: ['error'], sentence: ['order', 'translate', 'error'], easy: ['vocab', 'listen'], match: ['match'], speak: ['speak'] };
 
 const RECENT = [];
+function curriculumQuestion(kind, ctx) {
+  const enabled = GROUPS.filter(g=>/^u\d+$/.test(g.id)&&gOn(g.id)).map(g=>g.id);
+  if(!enabled.length)return null;
+  const only = ctx.topicOnly ? enabled.filter(x=>ctx.topic.includes(x)) : enabled;
+  if(!only.length)return null;
+  const kinds = KIND_ALIAS[kind] || null;
+  if(kinds&&kinds.every(k=>!['vocab','listen','spell','grammar','qa','order','translate','error','match','speak','time'].includes(k)))return null;
+  const unitOnly = GROUPS.every(g=>!gOn(g.id)||/^u\d+$/.test(g.id));
+  if(!ctx.topicOnly&&!unitOnly&&RNG()>.78)return null;
+  let focal=(ctx.topic||[]).filter(x=>only.includes(x));
+  if(!ctx.topicOnly && RNG()<.45) focal=(ACT_INFO[Math.min(ctx.act||1,3)]?.topics||[]).filter(x=>only.includes(x));
+  const chosen=ctx.topicOnly?only:(focal.length&&RNG()<.65?focal:only);
+  const generic=['envi','vien','missing','listen','listenvi','spell','pic','listenpic','picspell','match','order','translate','qa','error','speakword','speaksent'];
+  for(let i=0;i<36;i++){
+    const unit=pick(chosen);
+    const rows=UNIT_QUIZ.filter(x=>x.g===unit&&(!kinds||kinds.includes(x.kind)));
+    const gs=GEN.filter(g=>(kinds?kinds.includes(g.kind):g.kind!=='speak')&&(generic.includes(g.id)||g.groups?.includes(unit)));
+    let question=null;
+    try{
+      if(rows.length&&(RNG()<.42||!gs.length)){
+        const r=wpick(rows,x=>'unit:'+x.g+':'+x.text); question=mc({kind:r.kind,prompt:r.text.includes('\n\n')?'Đọc đoạn văn và chọn đáp án':'Chọn đáp án đúng',text:r.text,answer:r.answer,wrong:r.wrong,explain:r.explain,key:'unit:'+r.g+':'+r.text,groups:[r.g]});
+      }else if(gs.length){
+        const g=pick(gs);question=g.gen({...ctx,unit,vf:v=>v.g===unit&&(!ctx.vf||ctx.vf(v))});
+        if(question)question.gid=g.id;
+      }
+      if(!question||!valid(question)||!question.groups?.includes(unit))continue;
+      const sig=question.key+'|'+(question.text||'')+'|'+question.answer;
+      if(RECENT.includes(sig)&&i<28)continue;
+      RECENT.push(sig);if(RECENT.length>30)RECENT.shift();
+      return question;
+    }catch(e){}
+  }
+  return null;
+}
 function genQuestion(kind, ctx = {}) {
+  const expanded=curriculumQuestion(kind,ctx); if(expanded)return expanded;
   const act = ctx.act || 1; const kinds = KIND_ALIAS[kind] || null;
   let cand = GEN.filter(g => (kinds ? kinds.includes(g.kind) : g.kind !== 'speak') && (!g.groups || anyOn(g.groups)));
   if (!cand.length) cand = GEN.filter(g => !kinds || kinds.includes(g.kind));
@@ -1912,108 +1957,34 @@ kcuuuuck....
 function pic(name) { const k = 'p:' + name; if (!SPRITE_URL[k]) SPRITE_URL[k] = PIC[name] ? gridToURL(PIC[name], 6) : SPR[name] ? gridToURL(SPR[name], 8) : ico(name); return SPRITE_URL[k]; }
 function cardArt(st) { const art = window.WQ_ART && (WQ_ART.cards[st.id] || WQ_ART.cards[st.img] || WQ_ART.cards[st.art]); if (art) return `<img class="card-art" src="${art}" alt="" draggable="false">`; if (window.WQ_ART && WQ_ART.sprites[st.img]) return `<img class="card-art" src="${WQ_ART.sprites[st.img]}" alt="" draggable="false">`; return st.img && (PIC[st.img] || SPR[st.img]) ? `<img class="px" src="${pic(st.img)}" alt="" draggable="false">` : icoImg(st.art); }
 // vocabulary word -> picture name (PIC or SPR)
-const PIC_WORDS = { apple: 'apple', banana: 'banana', cake: 'cake', grapes: 'grapes', 'ice cream': 'icecream', bread: 'bread', fish: 'fish', cat: 'cat', dog: 'dog', duck: 'duck', 'play the guitar': 'guitar', 'read books': 'book', moon: 'moon', star: 'star', house: 'house', tree: 'tree', rainy: 'rain', cloudy: 'cloud', sunny: 'sun', water: 'water', juice: 'juice', candy: 'candy', lollipop: 'lollipop', chicken: 'chicken', football: 'ball', 'play the piano': 'piano', cow: 'cow', pig: 'pig', turtle: 'turtle', ant: 'ant', gorilla: 'gorilla', shark: 'shark', ghost: 'ghost', buffalo: 'buffalo', durian: 'durian', chips: 'chips', Saturn: 'saturn', 'black hole': 'blackhole', sun: 'sun', 'plant trees': 'tree', pencil: 'pencil', robot: 'robot' };
+const PIC_WORDS = WQ_QART.words;
 
-// ===== FLAGS (12x8) =====
-const FLAG = {
-'Japan': `wwwwwwwwwwww
-wwwwwwwwwwww
-wwwwwrrwwwww
-wwwwrrrrwwww
-wwwwrrrrwwww
-wwwwwrrwwwww
-wwwwwwwwwwww
-wwwwwwwwwwww`,
-'Viet Nam': `rrrrrrrrrrrr
-rrrrrryrrrrr
-rrrrryyyrrrr
-rrryyyyyyyrr
-rrrryyyyyrrr
-rrrryyryyrrr
-rrryyrrryyrr
-rrrrrrrrrrrr`,
-'Thailand': `rrrrrrrrrrrr
-wwwwwwwwwwww
-BBBBBBBBBBBB
-BBBBBBBBBBBB
-BBBBBBBBBBBB
-BBBBBBBBBBBB
-wwwwwwwwwwww
-rrrrrrrrrrrr`,
-'France': `bbbbwwwwrrrr
-bbbbwwwwrrrr
-bbbbwwwwrrrr
-bbbbwwwwrrrr
-bbbbwwwwrrrr
-bbbbwwwwrrrr
-bbbbwwwwrrrr
-bbbbwwwwrrrr`,
-'Italy': `nnnnwwwwrrrr
-nnnnwwwwrrrr
-nnnnwwwwrrrr
-nnnnwwwwrrrr
-nnnnwwwwrrrr
-nnnnwwwwrrrr
-nnnnwwwwrrrr
-nnnnwwwwrrrr`,
-'Germany': `kkkkkkkkkkkk
-kkkkkkkkkkkk
-kkkkkkkkkkkk
-rrrrrrrrrrrr
-rrrrrrrrrrrr
-rrrrrrrrrrrr
-yyyyyyyyyyyy
-yyyyyyyyyyyy`,
-'Russia': `wwwwwwwwwwww
-wwwwwwwwwwww
-wwwwwwwwwwww
-bbbbbbbbbbbb
-bbbbbbbbbbbb
-bbbbbbbbbbbb
-rrrrrrrrrrrr
-rrrrrrrrrrrr`,
-'America': `BwBwBrrrrrrr
-BBBBBwwwwwww
-BwBwBrrrrrrr
-BBBBBwwwwwww
-rrrrrrrrrrrr
-wwwwwwwwwwww
-rrrrrrrrrrrr
-wwwwwwwwwwww`,
-'Singapore': `rrrrrrrrrrrr
-rwwrwrrrrrrr
-wrrrrwrrrrrr
-rwwrwrrrrrrr
-wwwwwwwwwwww
-wwwwwwwwwwww
-wwwwwwwwwwww
-wwwwwwwwwwww`,
-'Britain': `wBBBBrrBBBBw
-BwBBBrrBBBwB
-BBwBBrrBBwBB
-rrrrrrrrrrrr
-rrrrrrrrrrrr
-BBwBBrrBBwBB
-BwBBBrrBBBwB
-wBBBBrrBBBBw`,
-'Australia': `wBrBwBBBBwBB
-rrrrrBBBBBBB
-wBrBwBBBBBwB
-BBBBBBBwBBBB
-BBBBBBBBBBBB
-BBwBBBBBBwBB
-BwwwBBBBBBBB
-BBwBBBBBwBBB`,
-'China': `rrrrrrrrrrrr
-ryyryrrrrrrr
-ryyrrrrrrrrr
-rrryrrrrrrrr
-rrrrrrrrrrrr
-rrrrrrrrrrrr
-rrrrrrrrrrrr
-rrrrrrrrrrrr`,
-};
-function flagURL(c) { const k = 'f:' + c; if (!SPRITE_URL[k]) SPRITE_URL[k] = gridToURL(FLAG[c], 10); return SPRITE_URL[k]; }
+// Accurate, deliberate diagrammatic flags (not pixel art or generated guesses).
+const FLAG = Object.fromEntries(['Japan','Viet Nam','Thailand','France','Italy','Germany','Russia','America','Singapore','Britain','Australia','China','Malaysia'].map(c=>[c,true]));
+function flagURL(c) {
+ const rect=(x,y,w,h,f)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}"/>`;
+ const circle=(x,y,r,f)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}"/>`;
+ const star=(x,y,r,n=5,f='#fff',rot=-90,inner=.4)=>`<polygon fill="${f}" points="${Array.from({length:n*2},(_,i)=>{const a=(rot+i*180/n)*Math.PI/180;const z=r*(i%2?inner:1);return (x+z*Math.cos(a))+','+(y+z*Math.sin(a))}).join(' ')}"/>`;
+ const uk=`<svg width="60" height="40" viewBox="0 0 60 40"><rect width="60" height="40" fill="#012169"/><path d="M0 0L60 40M60 0L0 40" stroke="white" stroke-width="10"/><path d="M0 0L60 40M60 0L0 40" stroke="#C8102E" stroke-width="3"/><path d="M30 0V40M0 20H60" stroke="white" stroke-width="14"/><path d="M30 0V40M0 20H60" stroke="#C8102E" stroke-width="8"/></svg>`;
+ const w=120,h=80;let body='';
+ const bands=(colors,vertical=false)=>colors.map((f,i)=>vertical?rect(i*w/colors.length,0,w/colors.length,h,f):rect(0,i*h/colors.length,w,h/colors.length,f)).join('');
+ switch(c){
+ case 'Japan':body=rect(0,0,w,h,'white')+circle(60,40,22,'#bc002d');break;
+ case 'Viet Nam':body=rect(0,0,w,h,'#da251d')+star(60,40,24,5,'#ff0');break;
+ case 'Thailand':body=rect(0,0,w,80,'#A51931')+rect(0,13.33,w,53.34,'white')+rect(0,26.66,w,26.68,'#2D2A4A');break;
+ case 'France':body=bands(['#0055A4','white','#EF4135'],true);break;
+ case 'Italy':body=bands(['#009246','white','#CE2B37'],true);break;
+ case 'Germany':body=bands(['#000','#DD0000','#FFCE00']);break;
+ case 'Russia':body=bands(['white','#0039A6','#D52B1E']);break;
+ case 'Britain':body=`<g transform="scale(2)">${uk}</g>`;break;
+ case 'America':body=bands(Array.from({length:13},(_,i)=>i%2?'white':'#B31942'))+rect(0,0,48,80*7/13,'#0A3161');for(let j=0;j<9;j++)for(let i=0;i<(j%2?5:6);i++)body+=star(4+i*8+(j%2?4:0),3+j*4.6,1.8);break;
+ case 'Singapore':body=bands(['#EF3340','white'])+circle(22,20,14,'white')+circle(27,20,12,'#EF3340');for(let i=0;i<5;i++)body+=star(33+8*Math.cos((-90+i*72)*Math.PI/180),20+8*Math.sin((-90+i*72)*Math.PI/180),3.7);break;
+ case 'Australia':body=rect(0,0,w,h,'#012169')+uk+star(30,60,10,7)+star(93,15,5,7)+star(77,38,6,7)+star(108,31,6,7)+star(96,65,6,7)+star(99,45,3,5);break;
+ case 'China':body=rect(0,0,w,h,'#DE2910')+star(20,20,12,5,'#FFDE00')+[[39,8],[48,17],[48,30],[39,39]].map(([x,y])=>star(x,y,4.2,5,'#FFDE00',Math.atan2(20-y,20-x)*180/Math.PI)).join('');break;
+ case 'Malaysia':body=bands(Array.from({length:14},(_,i)=>i%2?'white':'#CC0001'))+rect(0,0,60,80*8/14,'#010066')+circle(24,23,17,'#FFCC00')+circle(30,23,14,'#010066')+star(43,23,13,14,'#FFCC00',-90,.47);break;
+ }
+ return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}">${body}</svg>`);
+}
 // ===== HERO ANIMATION FRAMES (row overrides on the 16x16 base) =====
 const HERO_FRAMES = {
   hero: { blink: { 6: '...kssssssssk...' }, hurt: { 6: '...kssssssssk...', 8: '....ksskkssk....' },
@@ -2221,9 +2192,9 @@ const ENC = {
   3: { easy: [['meteor'], ['neutron'], ['minihole'], ['starmon']], normal: [['alien', 'meteor'], ['saturn', 'minihole'], ['sun', 'neutron'], ['alien', 'minihole'], ['meteor', 'neutron'], ['moonmon', 'starmon']], elite: [['alienK'], ['sunK'], ['minihole', 'minihole', 'saturn']], boss: ['blackhole'] },
 };
 const ACT_INFO = {
-  1: { n: 'Màn 1 · Bản Làng', sub: 'Me and my friends', topics: ['u1', 'u2', 'u3', 'gbe', 'gmisc', 'gnum', 'gcont'] },
-  2: { n: 'Màn 2 · Thành Phố', sub: 'Me and my school', topics: ['u4', 'u5', 'u6', 'u7', 'u8', 'gprep', 'gcomp'] },
-  3: { n: 'Màn 3 · Vũ Trụ', sub: 'Comparatives & Past simple', topics: ['u9', 'u10', 'gpast', 'gcomp'] },
+  1: { n: 'Màn 1 · Bản Làng', sub: 'Bạn bè · Sinh hoạt · Khả năng', topics: ['u1', 'u2', 'u3', 'u4', 'u5', 'gbe', 'gmisc', 'gnum', 'gcont'] },
+  2: { n: 'Màn 2 · Thành Phố', sub: 'Trường học · Gia đình · Nghề nghiệp', topics: ['u6', 'u7', 'u8', 'u9', 'u10', 'u11', 'u12', 'gprep', 'gcomp'] },
+  3: { n: 'Màn 3 · Vũ Trụ', sub: 'Ngoại hình · Thế giới · Trại hè', topics: ['u13','u14','u15','u16','u17','u18','u19','u20','gpast','gcomp'] },
   4: { n: 'Trận Chung Kết', sub: 'Lớp học của Thầy Phong', topics: [] },
 };
 
@@ -2514,7 +2485,7 @@ async function enemyAttackFx(e, el) { if (RM() || !el) return; const hero = $('.
 // ===== QUESTION MODAL =====
 // ask(q, opts) -> Promise<{ok, fast, time}>
 let ASKING = false;
-function qTime(q) { const base = (q.mode === 'mc' ? (q.kind === 'translate' ? 28 : q.picOpts ? 16 : 20) : q.mode === 'match' ? 45 : q.mode === 'speak' ? 0 : 40) + (hasRelic('hourglass') ? 8 : 0) - (hasRelic('crown') ? 5 : 0); let t = base * DIFF[(RUN && RUN.diff) || SETTINGS.diff].timer * (RUN && RUN.asc >= 4 ? .8 : 1); if (CB && CB.p.rush > 0) t *= .6; return SETTINGS.timer === false ? 0 : Math.round(t); }
+function qTime(q) { const base = (q.text?.includes('\n\n') ? 18 : 0) + (q.mode === 'mc' ? (q.kind === 'translate' ? 28 : q.picOpts ? 16 : 20) : q.mode === 'match' ? 45 : q.mode === 'speak' ? 0 : 40) + (hasRelic('hourglass') ? 8 : 0) - (hasRelic('crown') ? 5 : 0); let t = base * DIFF[(RUN && RUN.diff) || SETTINGS.diff].timer * (RUN && RUN.asc >= 4 ? .8 : 1); if (CB && CB.p.rush > 0) t *= .6; return SETTINGS.timer === false ? 0 : Math.round(t); }
 function ask(q, opts = {}) {
   return new Promise(resolve => {
     ASKING = true; const t0 = performance.now(); const limit = opts.noTimer ? 0 : qTime(q); let lastTick = 99, done = false, raf = 0, retry = !!opts.retry, removed = null, cheat = !!opts.cheat;
@@ -2524,7 +2495,7 @@ function ask(q, opts = {}) {
     const combo = CB ? `<span class="qcombo ${CB.combo >= 3 ? 'hot' : ''}">Combo ×${CB.combo}</span>` : '';
     let body = '';
     const speakBtn = (q.speak && TTS.ok && SETTINGS.tts) ? `<button class="spk" id="qSpk" aria-label="Nghe">🔊</button>` : '';
-    if (q.mode === 'mc' && q.picOpts) body = `<div class="opts picgrid">${q.options.map((o, i) => `<button class="opt picopt ${o === removed || o === removed2 ? 'gone' : ''} ${cheat && o === q.answer ? 'cheat' : ''}" data-o="${i}" ${o === removed || o === removed2 ? 'disabled' : ''}><span class="ok">${i + 1}</span><img class="px" src="${pic(PIC_WORDS[o] || o)}" alt=""><span class="pl">${esc(o)}</span></button>`).join('')}</div>`;
+    if (q.mode === 'mc' && q.picOpts) body = `<div class="opts picgrid">${q.options.map((o, i) => `<button class="opt picopt ${o === removed || o === removed2 ? 'gone' : ''} ${cheat && o === q.answer ? 'cheat' : ''}" data-o="${i}" ${o === removed || o === removed2 ? 'disabled' : ''}><span class="ok">${i + 1}</span>${picTag(PIC_WORDS[o], 'option-art')}<span class="pl">${esc(o)}</span></button>`).join('')}</div>`;
     else if (q.mode === 'mc') body = `<div class="opts ${q.options.some(o => o.length > 22) ? 'long' : ''}">${q.options.map((o, i) => `<button class="opt ${o === removed || o === removed2 ? 'gone' : ''} ${cheat && o === q.answer ? 'cheat' : ''}" data-o="${i}" ${o === removed || o === removed2 ? 'disabled' : ''}><span class="ok">${i + 1}</span>${esc(o)}</button>`).join('')}</div>`;
     else if (q.mode === 'type') body = `<form id="qForm" class="tform" autocomplete="off"><input id="qIn" class="tin" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Gõ tiếng Anh..." enterkeyhint="done"><button class="btn pri" type="submit">Xong</button></form>${cheat ? `<div class="cheattxt">Gợi ý: <b>${esc(q.answer)}</b></div>` : ''}`;
     else if (q.mode === 'order') body = `<div class="built" id="qBuilt"></div><div class="tiles" id="qTiles">${q.tiles.map((t, i) => `<button class="tile" data-t="${i}">${esc(t)}</button>`).join('')}</div><div class="row" style="justify-content:center"><button class="btn" id="qClr">Xóa</button><button class="btn pri" id="qGo" disabled>Xong</button></div>${cheat ? `<div class="cheattxt">Gợi ý: <b>${esc(q.answer)}</b></div>` : ''}`;
@@ -2707,7 +2678,7 @@ function showActIntro() {
 
 function previewWords() { const topics = ACT_INFO[Math.min(3, RUN.act)].topics; let pool = VOCAB.filter(v => topics.includes(v.g) && gOn(v.g)); if (pool.length < 8) pool = VOCAB.filter(v => gOn(v.g));
   const words = sample(pool, 12);
-  modal(`<h3>📖 Từ vựng sẽ gặp trong ${esc(ACT_INFO[Math.min(3, RUN.act)].n)}</h3><p class="small muted">Chạm 🔊 để nghe. Học trước – đánh quái dễ hơn!</p><div class="pvw">${words.map(v => `<button class="pvi" data-say="${esc(v.en)}">${PIC_WORDS[v.en] ? `<img class="px" src="${pic(PIC_WORDS[v.en])}" alt="">` : '<span class="pvs">🔊</span>'}<b>${esc(v.en)}</b><span class="small muted">${esc(v.vi)}</span></button>`).join('')}</div><div class="center"><button class="btn pri" id="pvOk">Sẵn sàng!</button></div>`, 'wide');
+  modal(`<h3>📖 Từ vựng sẽ gặp trong ${esc(ACT_INFO[Math.min(3, RUN.act)].n)}</h3><p class="small muted">Chạm 🔊 để nghe. Học trước – đánh quái dễ hơn!</p><div class="pvw">${words.map(v => `<button class="pvi" data-say="${esc(v.en)}">${visualWord(v) ? picTag(PIC_WORDS[v.en], 'preview-art') : '<span class="pvs">🔊</span>'}<b>${esc(v.en)}</b><span class="small muted">${esc(v.vi)}</span></button>`).join('')}</div><div class="center"><button class="btn pri" id="pvOk">Sẵn sàng!</button></div>`, 'wide');
   document.querySelectorAll('.pvi').forEach(b => b.onclick = () => TTS.say(b.dataset.say, .8)); $('#pvOk').onclick = closeModal; }
 // ---------- SECRET WORD ----------
 let newSecretNext = false;
@@ -3135,7 +3106,7 @@ const EVENTS = [
     if (r.ok) { const id = pick(cardChoices(2)); RUN.deck.push({ id, up: 0 }); return evResult('saturn', 'Chính xác!', `Bạn nhận được lá <b>${esc(CARDS[id].n)}</b>.`); } return evResult('saturn', 'Ơ...', 'Đọc lại câu "I was in ... last summer" nhé!'); } },
   { id: 'weather', acts: [1, 2], run: async () => {
     const W = pick([['sunny', 'sun', 'trời nắng'], ['rainy', 'rain', 'trời mưa'], ['cloudy', 'cloud', 'trời nhiều mây']]);
-    const c = await evScreen(null, 'Dự Báo Thời Tiết', `<img class="px qpic" src="${pic(W[1])}" alt="">Đài phát thanh của làng cần người đọc bản tin thời tiết hôm nay. <b class="en">“How's the weather today?”</b>`, [{ l: 'Đọc bản tin', s: 'Đúng: hồi 12 máu' }, { l: 'Đi tiếp' }]);
+    const c = await evScreen(null, 'Dự Báo Thời Tiết', `${picTag(W[1])}Đài phát thanh của làng cần người đọc bản tin thời tiết hôm nay. <b class="en">“How's the weather today?”</b>`, [{ l: 'Đọc bản tin', s: 'Đúng: hồi 12 máu' }, { l: 'Đi tiếp' }]);
     if (c === 1) return nodeDone();
     const opts = ['sunny', 'rainy', 'cloudy', 'windy'].filter(x => x !== W[0]).map(x => `It's ${x}.`);
     const r = await ask(mcq('Nhìn hình và trả lời', "How's the weather today?", `It's ${W[0]}.`, opts.slice(0, 3), `${W[2]} = ${W[0]}`));
@@ -3203,7 +3174,7 @@ function showSettings(inGame) {
   <div class="setrow"><span>Đọc tiếng Anh (giọng máy)${TTS.ok ? '' : ' <span class="muted small">– trình duyệt không hỗ trợ</span>'}</span><button class="tog ${SETTINGS.tts ? 'on' : ''}" data-s="tts"></button></div>
   <div class="setrow"><span>Giới hạn thời gian trả lời</span><button class="tog ${SETTINGS.timer !== false ? 'on' : ''}" data-s="timer"></button></div>
   <div class="setrow"><span>Chữ to (khi chiếu lên màn hình lớn)</span><button class="tog ${SETTINGS.big ? 'on' : ''}" data-s="big"></button></div></div>
-  <div class="panel" style="margin-top:12px"><h3>Chủ đề câu hỏi</h3><p class="muted small">Tắt bớt những bài chưa học. Câu hỏi chỉ lấy từ các chủ đề đang bật.</p><div class="row" style="margin-bottom:8px"><button class="btn" id="gAll">Bật tất cả</button><button class="btn" id="gNone">Tắt tất cả</button></div>
+  <div class="panel" style="margin-top:12px"><h3>Chủ đề câu hỏi</h3><p class="muted small">20 Unit · cả hai tập sách. Tắt bớt những bài chưa học. Câu hỏi chỉ lấy từ các chủ đề đang bật.</p><div class="row" style="margin-bottom:8px"><button class="btn" id="gAll">Bật tất cả</button><button class="btn" id="gNone">Tắt tất cả</button></div>
   <div class="groups">${GROUPS.map(g => `<label class="grp"><input type="checkbox" data-g="${g.id}" ${gOn(g.id) ? 'checked' : ''}><span><b>${esc(g.name)}</b><span class="small muted">${esc(g.note)}</span></span></label>`).join('')}</div></div>
   <div class="panel" style="margin-top:12px"><h3>⭐ Từ vựng riêng của lớp</h3><p class="muted small">Mỗi dòng một từ: <code>english = tiếng Việt</code>. Câu để xếp: <code>English sentence | câu tiếng Việt</code>. Các từ này thành chủ đề “Từ của lớp” và xuất hiện trong mọi dạng câu hỏi từ vựng. Gửi đoạn chữ này cho học sinh để dán vào máy của các em.</p>
   <textarea id="custTxt" class="copybox" placeholder="buffalo = con trâu&#10;black hole = hố đen&#10;Teacher Phong is slower than turtles. | Thầy Phong chậm hơn những con rùa.">${esc(SETTINGS.custom || '')}</textarea><div class="row" style="margin-top:8px"><button class="btn pri" id="custSave">Lưu từ vựng</button><button class="btn" id="custEx">Dùng ví dụ từ ghi chú lớp</button><span class="small muted" id="custInfo"></span></div></div>
@@ -3323,11 +3294,11 @@ function showDex(tab = 'mon') {
 }
 // ---------- TEAM BATTLE (lớp học) ----------
 function flashcards() {
-  let pool = VOCAB.filter(v => gOn(v.g)); if (pool.length < 15) pool = VOCAB.slice(); const deck = []; const used = new Set();
-  while (deck.length < 15 && used.size < pool.length) { const v = wpick(pool, x => 'v:' + x.en); if (used.has(v.en)) { if (RNG() < .3) used.add('#' + Math.random()); continue; } used.add(v.en); deck.push(v); }
+  let pool = VOCAB.filter(v => gOn(v.g)); if (!pool.length) pool = VOCAB.slice(); const deck = []; const used = new Set();
+  while (deck.length < 15) { const remaining=pool.filter(v=>!used.has(v.en)); if(!remaining.length)break; const v=wpick(remaining,x=>'v:'+x.en);used.add(v.en);deck.push(v); }
   let i = 0, known = 0; const a = app();
-  const show = (flipped) => { const v = deck[i]; const p = PIC_WORDS[v.en];
-    a.innerHTML = `<div class="scr center fcscr"><p class="muted">Thẻ ${i + 1}/${deck.length} · Đã thuộc ${known}</p><button class="fcard ${flipped ? 'flip' : ''}" id="fc"><div class="fface front">${p ? `<img class="px" src="${pic(p)}" alt="">` : ''}<b>${esc(v.en)}</b><span class="small muted">Chạm để lật</span></div><div class="fface back"><b>${esc(v.vi)}</b><span>${esc(v.en)}</span></div></button>
+  const show = (flipped) => { const v = deck[i]; const p = visualWord(v) ? PIC_WORDS[v.en] : null;
+    a.innerHTML = `<div class="scr center fcscr"><p class="muted">Thẻ ${i + 1}/${deck.length} · Đã thuộc ${known}</p><button class="fcard ${flipped ? 'flip' : ''}" id="fc"><div class="fface front">${p ? picTag(p, 'flash-art') : ''}<b>${esc(v.en)}</b><span class="small muted">Chạm để lật</span></div><div class="fface back"><b>${esc(v.vi)}</b><span>${esc(v.en)}</span></div></button>
     <div class="row" style="justify-content:center;margin-top:14px">${flipped ? `<button class="btn red" id="fcNo">😅 Chưa thuộc</button><button class="btn green" id="fcYes">😎 Đã thuộc</button>` : `<button class="btn" id="fcSay">🔊 Nghe</button><button class="btn pri" id="fcFlip">Lật thẻ</button>`}</div><button class="btn" id="fcQuit" style="margin-top:16px">Dừng lại</button></div>`;
     if (!flipped) setTimeout(() => TTS.say(v.en, .8), 150);
     const flip = () => { AU.sfx('card'); $('#fc').classList.add('flip'); setTimeout(() => show(true), 420); }; $('#fc').onclick = flipped ? () => TTS.say(v.en, .8) : flip; if ($('#fcFlip')) $('#fcFlip').onclick = flip; if ($('#fcSay')) $('#fcSay').onclick = () => TTS.say(v.en, .8);

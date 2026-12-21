@@ -365,3 +365,16 @@
  .quest-page .battle .hand .cart img{width:49px;height:49px}
  .quest-page .battle .combo{padding:3px 0}
 }
+
+/* Clear, high contrast classroom flashcard imagery (realistic sprite sheets). */
+.quest-page .question-art{display:inline-block;flex:none;aspect-ratio:1/1;background-repeat:no-repeat;background-size:400% 400%;background-color:#fffdf9;border:2px solid #cbd5e1;border-radius:13px;box-shadow:0 3px 7px #18233b24;image-rendering:auto;vertical-align:middle;overflow:hidden}
+.quest-page .question-art.qpic{display:block;width:clamp(140px,27vw,250px);height:auto;margin:10px auto;filter:none}
+.quest-page .picopt .question-art{width:clamp(92px,18vw,164px);height:auto}
+.quest-page .picopt{min-height:clamp(120px,22vw,208px)}
+.quest-page .question-art.tiny{width:clamp(42px,8vw,82px);height:auto;border-radius:7px}
+.quest-page .question-art.preview-art{width:76px;height:auto}
+.quest-page .question-art.flash-art{width:clamp(110px,25vw,170px);height:auto}
+.quest-page .qtext.long{white-space:pre-line;line-height:1.35}
+.quest-page .qflag{width:clamp(150px,29vw,260px);height:auto;image-rendering:auto}
+.quest-page .clock{width:clamp(150px,30vw,240px);height:auto}
+@media(max-width:600px){.quest-page .question-art.qpic{width:clamp(110px,35vw,160px)}.quest-page .picopt .question-art{width:clamp(85px,24vw,115px)}.quest-page .picopt{min-height:126px}.quest-page .qflag,.quest-page .clock{max-width:155px}}
