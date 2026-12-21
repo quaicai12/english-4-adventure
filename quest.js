@@ -709,6 +709,11 @@ const picVocab = ctx => VOCAB.filter(v => visualWord(v) && gOn(v.g) && (!ctx?.vf
 const picVocabAll = () => VOCAB.filter(visualWord);
 function picDistract(v, n = 3) { const all = picVocabAll().filter(x => x.en !== v.en && norm(x.vi)!==norm(v.vi) && PIC_WORDS[x.en] !== PIC_WORDS[v.en]); const same = all.filter(x => x.cat === v.cat); const seen=new Set([PIC_WORDS[v.en]]), out=[]; for(const x of shuffle(same).concat(shuffle(all))) {const art=PIC_WORDS[x.en]; if(seen.has(art))continue; seen.add(art); out.push(x.en); if(out.length===n)break;} return out; }
 const picTag = (name, cls = 'qpic') => WQ_QART.tag(name,cls);
+function countArt(name, n) {
+  const tile = name === 'chick' ? '<img class="count-chick" src="./assets/quest/chick.png" alt="" draggable="false">' : picTag(PIC_WORDS[name] || name, 'tiny');
+  if (!tile || !Number.isInteger(n) || n < 1 || n > 12) return '';
+  return `<div class="herd count-art" aria-label="Hình để đếm">${Array.from({length:n},()=>`<span class="count-item">${tile}</span>`).join('')}</div>`;
+}
 G('pic', 'vocab', null, 1, (ctx) => { let pool = picVocab(ctx); if (!pool.length) return null; const v = wpick(pool, x => 'v:' + x.en);
   return mc({ kind: 'vocab', prompt: 'Đây là gì? (What is it?)', html: picTag(PIC_WORDS[v.en]), text: '', answer: v.en, wrong: picDistract(v), explain: `${v.en} = ${v.vi}`, speakAfter: v.en, key: 'v:' + v.en, info: `${v.en} = ${v.vi}`, groups: [v.g] }); });
 G('listenpic', 'listen', null, 1, (ctx) => { let pool = picVocab(ctx); if (!pool.length) return null; const v = wpick(pool, x => 'v:' + x.en);
@@ -727,7 +732,7 @@ const PLURAL_PIC = { ball: 'ball', book: 'book' };
 G('count', 'vocab', ['u6', 'gnum'], 1, () => { const w = pick(Object.keys(PLURAL)); const n = pick([1, 2, 3, 4, 5, 6, 7, 8, 9]); const pn = PIC_WORDS[w] || PLURAL_PIC[w] || w; const pl = PLURAL[w];
   const say = k => k === 1 ? `There is one ${w}.` : `There are ${numWord(k)} ${pl}.`; const ans = say(n);
   const wr = uniq([say(n === 9 ? 8 : n + 1), n > 1 ? say(n - 1) : say(3), n === 1 ? `There are one ${pl}.` : `There is ${numWord(n)} ${pl}.`, n === 1 ? `There is one ${pl}.` : `There are ${numWord(n)} ${w}.`]).filter(x => x !== ans);
-  return mc({ kind: 'vocab', prompt: `How many ${pl} are there?`, html: `<div class="herd">${Array.from({ length: n }, () => `${picTag(pn,'tiny')}`).join('')}</div>`, text: '', answer: ans, wrong: wr, explain: `${n} = ${numWord(n)}. ${n === 1 ? 'Một vật → There is one + danh từ số ít.' : 'Nhiều vật → There are + số + danh từ số nhiều (thêm s).'}`, speakAfter: ans, key: 'cnt:' + w, groups: ['u6', 'gnum'] }); });
+  return mc({ kind: 'vocab', prompt: `How many ${pl} are there?`, html: countArt(pn,n), visualCount:n, requiresVisual:true, text: '', answer: ans, wrong: wr, explain: `${n} = ${numWord(n)}. ${n === 1 ? 'Một vật → There is one + danh từ số ít.' : 'Nhiều vật → There are + số + danh từ số nhiều (thêm s).'}`, speakAfter: ans, key: 'cnt:' + w, groups: ['u6', 'gnum'] }); });
 const PICSENT = [
   ['food', w => `I want some ${w}.`, ['grapes', 'chips', 'juice', 'water', 'candy', 'bread', 'cake', 'ice cream'], 'u4', 'I want some + đồ ăn/uống.'],
   ['ability', w => `I can ${w}.`, ['play the guitar', 'play the piano', 'read books', 'plant trees'], 'u5', 'I can + động từ: tôi có thể...'],
@@ -815,7 +820,12 @@ G('can', 'qa', ['u5'], 2, () => { const [s, sub] = pick([['you', 'I'], ['he', 'h
   const ans = yes ? `Yes, ${sub} can.` : `No, ${sub} can't.`; const wr = [yes ? `Yes, ${sub} can't.` : `No, ${sub} can.`, `Yes, ${sub} ${sub === 'I' ? 'do' : sub === 'they' ? 'do' : 'does'}.`, `${yes ? 'Yes' : 'No'}, ${sub} ${sub === 'I' ? 'am' : sub === 'they' ? 'are' : 'is'}.`];
   return mc({ kind: 'qa', prompt: `Trả lời: ${yes ? 'CÓ thể' : 'KHÔNG thể'}`, text: `Can ${s} ${act}?`, speak: `Can ${s} ${act}?`, answer: ans, wrong: wr, explain: `Can + S + V? → Yes, S + can. / No, S + can't.`, key: 'g:can', groups: ['u5'] }); });
 G('qa', 'qa', null, 1, (ctx) => { const pool = QAS.filter(x => gOn(x.g) && (!ctx?.unit || x.g === ctx.unit)); const it = wpick(pool.length ? pool : QAS, x => 'qa:' + x.q); const wr = sample(QAS.filter(x => x.intent !== it.intent && x.a !== it.a), 3).map(x => x.a);
-  return mc({ kind: 'qa', prompt: 'Chọn câu trả lời đúng', text: it.q, speak: it.q, answer: it.a, wrong: wr, explain: `${it.q} → ${it.a}`, key: 'qa:' + it.q, info: `${it.q} → ${it.a}`, groups: [it.g] }); });
+  let html='', visualCount;
+  if(it.intent==='time' && it.q==="What time is it?") html=clockSVG(7,0);
+  else if(it.intent==='weather' && it.a==="It's rainy.") html=picTag('rainy');
+  else if(it.intent==='howmany' && it.q.includes('computer rooms')) {html=countArt('computer room',1);visualCount=1;}
+  else if(it.intent==='howmany' && it.q.includes('buildings')) html='<div class="cal"><b>School facilities</b><span>4 buildings</span></div>';
+  return mc({ kind: 'qa', prompt: html && it.intent==='weather'?'Nhìn hình và trả lời': 'Chọn câu trả lời đúng', html, visualCount, requiresVisual:!!html, text: it.q, speak: it.q, answer: it.a, wrong: wr, explain: `${it.q} → ${it.a}`, key: 'qa:' + it.q, info: `${it.q} → ${it.a}`, groups: [it.g] }); });
 G('whword', 'qa', ['u6', 'u7', 'u4', 'gcont'], 1, () => { const it = pick([['Where', "___ is your school? – It's in the city."], ['When', "___'s your birthday? – It's in May."], ['What', '___ is your name? – My name is Ben.'], ['How many', '___ buildings are there? – There are five.'], ['What time', '___ is it? – It\'s nine o\'clock.'], ['Why', '___ do you like art? – Because I want to be a painter.'], ['Who', '___ is playing chess? – Khoi is.'], ['Where', '___ were you last summer? – I was in London.'], ['How old', '___ are you? – I\'m nine.'], ['What day', '___ is it today? – It\'s Friday.']]);
   const all = ['Where', 'When', 'What', 'How many', 'Why', 'Who', 'How old', 'What day', 'What time']; const clash = (a, b) => (a.startsWith('What') && b.startsWith('What')) || (a.startsWith('How') && b.startsWith('How')) || ([a, b].includes('When') && [a, b].includes('What time'));
   const wr = sample(all.filter(x => x !== it[0] && !clash(it[0], x)), 3);
@@ -893,7 +903,15 @@ function genQuestion(kind, ctx = {}) {
   }
   return GEN[0].gen({});
 }
+function visualComplete(q) {
+  if (!q) return false;
+  if (q.picOpts && (!q.options || q.options.some(o=>!picTag(PIC_WORDS[o],'option-art')))) return false;
+  if (Number.isInteger(q.visualCount)) return (String(q.html || '').match(/class="count-item"/g)||[]).length === q.visualCount && q.visualCount>0;
+  const needs = q.requiresVisual || /^(Đây là gì\?|Nhìn hình|Nhìn lá cờ|Đếm số con vật|Đọc thời khóa biểu|Đọc bưu thiếp|Đọc hiểu:|Xem lịch|Đọc lịch|What time is it\?)/i.test(q.prompt || '');
+  return !needs || /class="(?:question-art|px qflag|clock|cal|reading|sched|herd)\b/.test(q.html || '');
+}
 function valid(q) {
+  if (!visualComplete(q)) return false;
   if (q.mode === 'mc') { if (!q.options || q.options.length < 2) return false; if (!q.options.includes(q.answer)) return false; if (new Set(q.options.map(norm)).size !== q.options.length) return false; return true; }
   if (q.mode === 'order') return q.tiles.join(' ') === q.answer || q.tiles.slice().sort().join('|') === q.answer.split(' ').sort().join('|');
   if (q.mode === 'pick') return q.tiles.includes(q.answer);
@@ -2487,6 +2505,10 @@ async function enemyAttackFx(e, el) { if (RM() || !el) return; const hero = $('.
 let ASKING = false;
 function qTime(q) { const base = (q.text?.includes('\n\n') ? 18 : 0) + (q.mode === 'mc' ? (q.kind === 'translate' ? 28 : q.picOpts ? 16 : 20) : q.mode === 'match' ? 45 : q.mode === 'speak' ? 0 : 40) + (hasRelic('hourglass') ? 8 : 0) - (hasRelic('crown') ? 5 : 0); let t = base * DIFF[(RUN && RUN.diff) || SETTINGS.diff].timer * (RUN && RUN.asc >= 4 ? .8 : 1); if (CB && CB.p.rush > 0) t *= .6; return SETTINGS.timer === false ? 0 : Math.round(t); }
 function ask(q, opts = {}) {
+  if (!visualComplete(q)) {
+    console.warn('Incomplete visual question blocked:', q && q.key);
+    q = GEN.find(g=>g.id==='envi').gen({});
+  }
   return new Promise(resolve => {
     ASKING = true; const t0 = performance.now(); const limit = opts.noTimer ? 0 : qTime(q); let lastTick = 99, done = false, raf = 0, retry = !!opts.retry, removed = null, cheat = !!opts.cheat;
     if (q.mode === 'mc' && hasRelic('conan') && q.options.length > 2) removed = pick(q.options.filter(o => o !== q.answer));
@@ -3011,7 +3033,7 @@ function evScreen(sprName, title, text, choices, tint) {
   });
 }
 async function evResult(sprName, title, text) { await evScreen(sprName, title, text, [{ l: 'Tiếp tục ▶' }]); nodeDone(); }
-const mcq = (prompt, text, answer, wrong, explain, speak) => ({ kind: 'qa', mode: 'mc', prompt, text, answer, options: shuffle([answer, ...wrong]), explain, speak: speak || text, speakAfter: answer, key: 'ev:' + text, info: `${text} → ${answer}` });
+const mcq = (prompt, text, answer, wrong, explain, speak, html = '') => ({ kind: 'qa', mode: 'mc', prompt, text, answer, options: shuffle([answer, ...wrong]), explain, speak: speak || text, speakAfter: answer, html, requiresVisual: !!html, key: 'ev:' + text, info: `${text} → ${answer}` });
 const EVENTS = [
   { id: 'milktea', acts: [1, 2, 3], run: async () => {
     const c = await evScreen('chips', 'Quán Trà Sữa Bim Bim', 'Cô chủ quán (là một gói bim bim!) hỏi bạn:<br><b class="en">“What do you want to drink?”</b>', [{ l: 'Trả lời bằng tiếng Anh', s: 'Đúng: nhận Cốc Trà Sữa + hồi 8 máu' }, { l: 'Mua luôn (25 vàng)', s: 'Nhận một lọ thuốc ngẫu nhiên', dis: RUN.gold < 25 }, { l: 'Đi tiếp' }]);
@@ -3022,8 +3044,9 @@ const EVENTS = [
   { id: 'ghost', acts: [1, 2], run: async () => {
     const c = await evScreen('ghost', 'Nghĩa Trang Lúc Nửa Đêm', 'Một con ma bay ra và hỏi bạn câu hỏi bí ẩn. Trả lời đúng, nó sẽ tặng bạn báu vật. Trả lời sai... bạn sẽ bị hù (mất 8 máu).', [{ l: 'Dũng cảm trả lời!' }, { l: 'Chạy mất dép', s: 'Không được gì, không mất gì' }]);
     if (c === 1) return nodeDone();
-    const qs = [['Where are the ghosts?', 'They are at the graveyard.', ['They is at the graveyard.', 'They are on the graveyard at.', 'Yes, they are.']], ['Who are you talking to?', "I'm talking to the ghost.", ["I'm talk to the ghost.", 'I talking to the ghost.', 'Yes, I am.']], ['What time is it?', "It's midnight.", ["It's at midnight.", 'Yes, it is midnight.', 'It midnight.']]]; const [q, a, w] = pick(qs);
-    const r = await ask(mcq('Con ma hỏi:', q, a, w, `${q} → ${a}`));
+    const qs = [['Where are the ghosts?', 'They are at the graveyard.', ['They is at the graveyard.', 'They are on the graveyard at.', 'Yes, they are.']], ['Who are you talking to?', "I'm talking to the ghost.", ["I'm talk to the ghost.", 'I talking to the ghost.', 'Yes, I am.']], ['What time is it?', "It's midnight.", ["It's at midnight.", "It's noon.", 'It midnight.']]]; const [q, a, w] = pick(qs);
+    const context = q === 'What time is it?' ? clockSVG(12,0)+'<div class="cal"><span>00:00</span></div>' : q === 'Where are the ghosts?' ? '<div class="cal"><span>📍 Graveyard</span></div>' : picTag('ghost');
+    const r = await ask(mcq('Con ma hỏi:', q, a, w, `${q} → ${a}`, undefined, context));
     if (r.ok) { const id = randRelic([1, 2]); gainRelic(id); return evResult('ghost', 'Con ma cười khúc khích', `“Good job!” Nó tặng bạn ${id ? RELICS[id].ic + ' <b>' + esc(RELICS[id].n) + '</b>' : 'một nụ cười'}.`); }
     RUN.hp = Math.max(1, RUN.hp - 8); AU.sfx('hit'); return evResult('ghost', 'BÙ!', 'Bạn bị hù giật mình, mất 8 máu.'); } },
   { id: 'oral', acts: [1, 2, 3], run: async () => {
@@ -3051,10 +3074,10 @@ const EVENTS = [
     if (c === 2) { if (RNG() < .5) { RUN.gold += 40; AU.sfx('coin'); return evResult('robot', 'Trúng!', '+40 vàng rơi ra!'); } RUN.hp = Math.max(1, RUN.hp - 6); AU.sfx('hit'); return evResult('robot', 'Ui da!', 'Đau chân quá, mất 6 máu.'); }
     nodeDone(); } },
   { id: 'farm', acts: [1, 2, 3], run: async () => {
-    const n = 3 + rnd(7); const animal = pick([['cow', 'cows'], ['pig', 'pigs'], ['chick', 'chickens']]);
-    const c = await evScreen(null, 'Trang Trại Của Bác Nông Dân', `<div class="herd">${Array.from({ length: n }, () => sprImg(animal[0], 'tiny')).join('')}</div>Bác nông dân hỏi: <b class="en">“How many ${animal[1]} are there at my farm?”</b>`, [{ l: 'Đếm và trả lời', s: 'Đúng: chọn bỏ 1 lá bài yếu hoặc +30 vàng' }, { l: 'Đi tiếp' }]);
+    const n = 3 + rnd(7); const animal = pick([['cow', 'cows'], ['pig', 'pigs'], ['chick', 'chickens']]); const herd = countArt(animal[0],n);
+    const c = await evScreen(null, 'Trang Trại Của Bác Nông Dân', `${herd}Bác nông dân hỏi: <b class="en">“How many ${animal[1]} are there at my farm?”</b>`, [{ l: 'Đếm và trả lời', s: 'Đúng: chọn bỏ 1 lá bài yếu hoặc +30 vàng' }, { l: 'Đi tiếp' }]);
     if (c === 1) return nodeDone();
-    const ans = `There are ${numWord(n)} ${animal[1]}.`; const r = await ask(mcq('Đếm số con vật', `How many ${animal[1]} are there?`, ans, [`There are ${numWord(n + 1)} ${animal[1]}.`, `There is ${numWord(n)} ${animal[1]}.`, `There are ${numWord(n - 1)} ${animal[1]}.`], `${n} = ${numWord(n)}. Nhiều con → There are.`), { noTimer: true });
+    const ans = `There are ${numWord(n)} ${animal[1]}.`; const r = await ask({...mcq('Đếm số con vật', `How many ${animal[1]} are there?`, ans, [`There are ${numWord(n + 1)} ${animal[1]}.`, `There is ${numWord(n)} ${animal[1]}.`, `There are ${numWord(n - 1)} ${animal[1]}.`], `${n} = ${numWord(n)}. Nhiều con → There are.`, undefined, herd), visualCount:n}, { noTimer: true });
     if (!r.ok) return evResult('farm' in SPR ? 'farm' : animal[0], 'Sai rồi!', 'Bác nông dân lắc đầu. Nhớ: <b>There are + số + danh từ số nhiều</b>.');
     const c2 = await evScreen(animal[0], 'Đúng rồi!', 'Bác cho bạn chọn phần thưởng:', [{ l: 'Bỏ 1 lá bài', dis: RUN.deck.length <= 5 }, { l: '+30 vàng' }]);
     if (c2 === 1) { RUN.gold += 30; AU.sfx('coin'); return nodeDone(); }
@@ -3080,7 +3103,7 @@ const EVENTS = [
     const c = await evScreen('robot', 'Thời Khóa Biểu Bị Mất', `Rô-bốt làm rơi thời khóa biểu! Trên đó ghi: <b>${day}: ${subs.join(' and ')}</b>.<br>Giúp nó trả lời câu hỏi nhé.`, [{ l: 'Giúp rô-bốt', s: 'Đúng: nhận Phao Cứu Sinh + 20 vàng' }, { l: 'Đi tiếp' }]);
     if (c === 1) return nodeDone();
     const others = ['maths', 'English', 'science', 'music', 'art', 'Vietnamese', 'PE', 'IT'].filter(x => !subs.includes(x));
-    const r = await ask(mcq('Đọc thời khóa biểu', `What subjects do you have on ${day}?`, `I have ${subs[0]} and ${subs[1]}.`, [`I have ${others[0]} and ${others[1]}.`, `I has ${subs[0]} and ${subs[1]}.`, `I have ${subs[0]} and ${others[2]}.`], 'Đọc kĩ thời khóa biểu. I + have.'));
+    const r = await ask(mcq('Đọc thời khóa biểu', `What subjects do you have on ${day}?`, `I have ${subs[0]} and ${subs[1]}.`, [`I have ${others[0]} and ${others[1]}.`, `I has ${subs[0]} and ${subs[1]}.`, `I have ${subs[0]} and ${others[2]}.`], 'Đọc kĩ thời khóa biểu. I + have.', undefined, `<div class="sched"><div><b>${day}</b><span>${subs.join(' and ')}</span></div></div>`));
     if (r.ok) { gainPotion('cheat'); RUN.gold += 20; return evResult('robot', 'BEEP! Cảm ơn!', 'Bạn nhận Phao Cứu Sinh và 20 vàng.'); } return evResult('robot', 'BEEP... lỗi!', 'Rô-bốt vẫn bối rối.'); } },
   { id: 'lava', acts: [2, 3], run: async () => {
     const c = await evScreen('lava', 'Hồ Dung Nham', '“He can drink lava!” – Một bãi dung nham sủi bọt. Uống một ngụm sẽ được lá bài huyền thoại <b>Uống Dung Nham</b>, nhưng mất 10 máu.', [{ l: 'Uống!', s: '-10 máu, nhận lá Uống Dung Nham' }, { l: 'Không, cảm ơn' }]);
@@ -3102,14 +3125,14 @@ const EVENTS = [
     const text = `Hi! I was in ${P[1]} last summer. I was at the ${P[2]} every day. I was very ${P[3]}. See you soon! – ${P[0]}`;
     const c = await evScreen('saturn', 'Tấm Bưu Thiếp Lạc Trong Vũ Trụ', `Một tấm bưu thiếp bay qua:<div class="reading">${esc(text)}</div>`, [{ l: 'Đọc và trả lời', s: 'Đúng: nhận 1 lá bài hiếm' }, { l: 'Để nó bay tiếp' }]);
     if (c === 1) return nodeDone();
-    const r = await ask(mcq('Đọc bưu thiếp', `Where was ${P[0]} last summer?`, `${P[0]} was in ${P[1]}.`, [`${P[0]} were in ${P[1]}.`, `${P[0]} was in ${pick(['Hue', 'Paris', 'Ha Noi'])}.`, `${P[0]} is in ${P[1]} tomorrow.`], `Bưu thiếp viết: "I was in ${P[1]} last summer."`, `Where was ${P[0]} last summer?`), { noTimer: true });
+    const r = await ask(mcq('Đọc bưu thiếp', `Where was ${P[0]} last summer?`, `${P[0]} was in ${P[1]}.`, [`${P[0]} were in ${P[1]}.`, `${P[0]} was in ${pick(['Hue', 'Paris', 'Ha Noi'])}.`, `${P[0]} is in ${P[1]} tomorrow.`], `Bưu thiếp viết: "I was in ${P[1]} last summer."`, `Where was ${P[0]} last summer?`, `<div class="reading sm">${esc(text)}</div>`), { noTimer: true });
     if (r.ok) { const id = pick(cardChoices(2)); RUN.deck.push({ id, up: 0 }); return evResult('saturn', 'Chính xác!', `Bạn nhận được lá <b>${esc(CARDS[id].n)}</b>.`); } return evResult('saturn', 'Ơ...', 'Đọc lại câu "I was in ... last summer" nhé!'); } },
   { id: 'weather', acts: [1, 2], run: async () => {
-    const W = pick([['sunny', 'sun', 'trời nắng'], ['rainy', 'rain', 'trời mưa'], ['cloudy', 'cloud', 'trời nhiều mây']]);
-    const c = await evScreen(null, 'Dự Báo Thời Tiết', `${picTag(W[1])}Đài phát thanh của làng cần người đọc bản tin thời tiết hôm nay. <b class="en">“How's the weather today?”</b>`, [{ l: 'Đọc bản tin', s: 'Đúng: hồi 12 máu' }, { l: 'Đi tiếp' }]);
+    const W = pick([['sunny', 'sunny', 'trời nắng'], ['rainy', 'rainy', 'trời mưa'], ['cloudy', 'cloudy', 'trời nhiều mây']]); const weatherArt=picTag(W[1]);
+    const c = await evScreen(null, 'Dự Báo Thời Tiết', `${weatherArt}Đài phát thanh của làng cần người đọc bản tin thời tiết hôm nay. <b class="en">“How's the weather today?”</b>`, [{ l: 'Đọc bản tin', s: 'Đúng: hồi 12 máu' }, { l: 'Đi tiếp' }]);
     if (c === 1) return nodeDone();
     const opts = ['sunny', 'rainy', 'cloudy', 'windy'].filter(x => x !== W[0]).map(x => `It's ${x}.`);
-    const r = await ask(mcq('Nhìn hình và trả lời', "How's the weather today?", `It's ${W[0]}.`, opts.slice(0, 3), `${W[2]} = ${W[0]}`));
+    const r = await ask(mcq('Nhìn hình và trả lời', "How's the weather today?", `It's ${W[0]}.`, opts.slice(0, 3), `${W[2]} = ${W[0]}`, undefined, weatherArt));
     if (r.ok) { RUN.hp = Math.min(RUN.max, RUN.hp + 12); AU.sfx('heal'); return evResult(null, 'Bản tin tuyệt vời!', 'Cả làng cảm ơn bạn. +12 máu.'); } return evResult(null, 'Sai mất rồi!', `Hình là <b>${W[0]}</b> (${W[2]}).`); } },
   { id: 'clockshop', acts: [1, 2], run: async () => {
     const c = await evScreen(null, 'Tiệm Đồng Hồ Cổ', `<img class="px qpic" src="${pic('clock')}" alt="">Ông chủ tiệm đồng hồ thử tài bạn: đọc đúng giờ thì được tặng quà!`, [{ l: 'Đọc giờ', s: 'Đúng 2 câu: nhận Đồng Hồ Cát (+8 giây mỗi câu)' }, { l: 'Đi tiếp' }]);

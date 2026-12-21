@@ -378,3 +378,11 @@
 .quest-page .qflag{width:clamp(150px,29vw,260px);height:auto;image-rendering:auto}
 .quest-page .clock{width:clamp(150px,30vw,240px);height:auto}
 @media(max-width:600px){.quest-page .question-art.qpic{width:clamp(110px,35vw,160px)}.quest-page .picopt .question-art{width:clamp(85px,24vw,115px)}.quest-page .picopt{min-height:126px}.quest-page .qflag,.quest-page .clock{max-width:155px}}
+
+
+/* Keep counting tiles visible and separable on every answer screen. */
+.quest-page .count-art{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:10px auto;max-width:100%}
+.quest-page .count-item{display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.quest-page .count-item .question-art.tiny,.quest-page .count-chick{width:clamp(52px,9vw,90px);height:clamp(52px,9vw,90px);box-sizing:border-box}
+.quest-page .count-chick{object-fit:contain;background:#fffdf9;border:2px solid #cbd5e1;border-radius:7px;box-shadow:0 3px 7px #18233b24;image-rendering:auto}
+@media(max-width:600px){.quest-page .count-item .question-art.tiny,.quest-page .count-chick{width:clamp(45px,13vw,66px);height:clamp(45px,13vw,66px)}}
