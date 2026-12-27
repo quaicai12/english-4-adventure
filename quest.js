@@ -590,7 +590,7 @@ function loadCustom() {
     else if (l.includes('=')) { const [en, vi] = l.split('=').map(x => x.trim()); if (en && vi && en.length <= 30) { VOCAB.push({ en, vi, cat: 'custom', g: 'custom', act: 1 }); nw++; } } }
   return [nw, ns]; }
 // Settings (filter)
-const SETTINGS = { groups: Object.fromEntries(GROUPS.map(g => [g.id, true])), diff: 'normal', tts: true, sfx: true, music: !matchMedia('(pointer: coarse)').matches, timer: !matchMedia('(pointer: coarse)').matches, big: false };
+const SETTINGS = { groups: Object.fromEntries(GROUPS.map(g => [g.id, true])), diff: 'normal', tts: true, sfx: true, music: !matchMedia('(pointer: coarse)').matches, timer: !matchMedia('(pointer: coarse)').matches, big: true, hint: true };
 function loadSettings() { try { Object.assign(SETTINGS, JSON.parse(localStorage.getItem('wq_settings') || '{}')); for (const g of GROUPS) if (!(g.id in SETTINGS.groups)) SETTINGS.groups[g.id] = true; } catch (e) {} }
 function saveSettings() { try { localStorage.setItem('wq_settings', JSON.stringify(SETTINGS)); } catch (e) {} }
 loadSettings(); loadCustom();
@@ -883,7 +883,7 @@ function curriculumQuestion(kind, ctx) {
   }
   return null;
 }
-function genQuestion(kind, ctx = {}) {
+function genQuestionBase(kind, ctx = {}) {
   const expanded=curriculumQuestion(kind,ctx); if(expanded)return expanded;
   const act = ctx.act || 1; const kinds = KIND_ALIAS[kind] || null;
   let cand = GEN.filter(g => (kinds ? kinds.includes(g.kind) : g.kind !== 'speak') && (!g.groups || anyOn(g.groups)));
@@ -903,6 +903,89 @@ function genQuestion(kind, ctx = {}) {
   }
   return GEN[0].gen({});
 }
+// Dedicated card/practice question families, built from the Grade 4 curriculum.
+const SPECIAL_KINDS=['picture','count','number','letter','phonics','plural','reading','missing','listenvi','piclisten','complete'];
+const AUDIO_KINDS=['listen','listenvi','piclisten'];
+const eligible=(q,ctx={})=>q&&valid(q)&&Array.isArray(q.groups)&&q.groups.some(g=>gOn(g)&&(!ctx.topicOnly||(ctx.topic||[]).includes(g)));
+function questionSig(q){return q.key+'|'+(q.text||'')+'|'+q.answer;}
+function fromRows(rows,kind,ctx){
+ const fresh=rows.filter(r=>!RECENT.includes('unit:'+r.g+':'+r.text+'|'+r.text+'|'+r.answer));
+ const r=wpick(fresh.length?fresh:rows,x=>'unit:'+x.g+':'+x.text);if(!r)return null;
+ let text=r.text,html='',prompt='Chọn đáp án đúng';
+ if(kind==='reading'){const parts=text.split('\n\n');text=parts.pop();html='<div class="reading">'+esc(parts.join('\n\n'))+'</div>';prompt='Đọc đoạn văn và trả lời';}
+ if(kind==='phonics')prompt='Chọn âm hoặc trọng âm đúng';
+ return mc({kind,prompt,text,html,requiresVisual:kind==='reading',answer:r.answer,wrong:r.wrong,explain:r.explain||r.answer,key:'unit:'+r.g+':'+r.text,info:text+' → '+r.answer,groups:[r.g],speakAfter:kind==='phonics'&&!/syllable/i.test(r.answer)?r.answer:null});
+}
+function specialQuestion(kind,ctx={}){
+ const allowed=g=>gOn(g)&&(!ctx.topicOnly||(ctx.topic||[]).includes(g));
+ const vpool=VOCAB.filter(v=>allowed(v.g)&&(!ctx.vf||ctx.vf(v)));
+ const rc=UNIT_QUIZ.filter(x=>allowed(x.g));
+ const focused=ctx.topic&&!ctx.topicOnly?ctx.topic:[]; const focus=focused.length&&RNG()<.55;
+ const prioritize=(a,get)=>{const f=focus?a.filter(x=>focused.includes(get(x))):[];return f.length?f:a;};
+ const direct=(ids,pre)=>{
+  let gs=GEN.filter(g=>ids.includes(g.id)&&(!g.groups||g.groups.some(allowed)));
+  for(let i=0;i<20&&gs.length;i++){
+   let g=pick(gs),q;try{q=g.gen({...ctx,vf:v=>allowed(v.g)&&(!pre||pre(v))&&(!ctx.vf||ctx.vf(v))});}catch(e){continue;}
+   if(eligible(q,ctx)){q.kind=kind;q.gid=g.id;return q;}
+  }return null;
+ };
+ if(kind==='picture')return direct(['pic']);
+ if(kind==='count')return direct(['count']);
+ if(kind==='number')return direct(['numword','math']);
+ if(kind==='listenvi')return direct(['listenvi']);
+ if(kind==='piclisten'){let q=direct(['listenpic']);if(q){q.hideLabels=true;q.speakAfter=q.answer;}return q;}
+ if(kind==='missing')return direct(['missing'],v=>/^[a-z ]{4,12}$/i.test(v.en));
+ if(kind==='phonics')return fromRows(prioritize(rc.filter(r=>/^(Which word (starts|has|rhymes)|Which month begins|Which syllable is stressed)/i.test(r.text)),r=>r.g),kind,ctx);
+ if(kind==='reading')return fromRows(prioritize(rc.filter(r=>r.text.includes('\n\n')),r=>r.g),kind,ctx);
+ if(kind==='letter'){
+  const words=uniq(vpool.map(v=>v.en.toLowerCase()).filter(w=>/^[a-z]{2,15}$/.test(w)));
+  let options=[];for(const w of shuffle(words)){if(!options.some(x=>x[0]===w[0]))options.push(w);if(options.length===4)break;}
+  if(options.length<3)return null;
+  const sorted=options.slice().sort(),first=RNG()<.5,answer=first?sorted[0]:sorted[sorted.length-1];
+  return mc({kind,prompt:'Thứ tự bảng chữ cái',text:'Which word comes '+(first?'first':'last')+' in alphabetical order?',answer,wrong:options.filter(x=>x!==answer),explain:'Theo A–Z: '+sorted.join(' → '),key:'abc:'+sorted.join('|')+':'+first,groups:uniq(vpool.filter(v=>options.includes(v.en.toLowerCase())).map(v=>v.g)),speakAfter:answer});
+ }
+ if(kind==='plural'){
+  const choices=vpool.filter(v=>Object.prototype.hasOwnProperty.call(PLURAL,v.en.toLowerCase()));
+  if(!choices.length)return null;const v=pick(prioritize(choices,x=>x.g)),w=v.en.toLowerCase(),answer=PLURAL[w];
+  return mc({kind,prompt:'Chọn danh từ số nhiều',text:'One '+w+' → two ___',answer,wrong:uniq([w,w+'es',w+'s',w+'ies',answer+'s']).filter(x=>x!==answer).slice(0,3),explain:w+' → '+answer,html:countArt(w,2),visualCount:countArt(w,2)?2:undefined,requiresVisual:!!countArt(w,2),key:'plural:'+w,groups:[v.g],speakAfter:answer});
+ }
+ if(kind==='complete'){
+  const rows=rc.filter(r=>r.kind==='grammar'&&r.text.includes('___')&&/^[a-zA-Z'’ -]{1,18}$/.test(r.answer));
+  let q=fromRows(prioritize(rows,x=>x.g),kind,ctx);
+  if(!q)q=direct(['be','bepast','dodoes','havehas','thereis','wants','cont','poss','thisthese']);
+  if(!q||!q.text.includes('___')||!q.options||!q.options.every(x=>x.length<=25))return null;
+  return {...q,kind,mode:'type',prompt:'Điền từ/cụm từ còn thiếu · Từ cho sẵn: '+q.options.join(' / '),accept:[q.answer],info:q.text+' → '+q.answer};
+ }
+ return null;
+}
+function selectedFallback(ctx={}){
+ const allowed=g=>gOn(g)&&(!ctx.topicOnly||(ctx.topic||[]).includes(g));
+ const rows=UNIT_QUIZ.filter(r=>allowed(r.g));
+ if(rows.length){let q=fromRows(rows,'vocab',ctx);if(q){const r=rows.find(x=>'unit:'+x.g+':'+x.text===q.key);q.kind=r.kind; if(r.text.includes('\n\n'))q=fromRows([r],'reading',ctx);if(valid(q))return q;}}
+ const v=VOCAB.filter(x=>allowed(x.g)&&(!ctx.vf||ctx.vf(x)));
+ if(v.length){const w=wpick(v,x=>'v:'+x.en);return mc({kind:'vocab',prompt:'Từ này nghĩa là gì?',text:w.en,answer:w.vi,wrong:distractVocab(w,'vi'),explain:w.en+' = '+w.vi,key:'v:'+w.en,info:w.en+' = '+w.vi,groups:[w.g],speak:w.en});}
+ const ss=SENTENCES.filter(x=>allowed(x.g));if(ss.length){const r=pick(ss);return {kind:'order',mode:'order',prompt:'Xếp thành câu đúng',text:r.vi,answer:r.en,tiles:shuffle(r.en.split(' ')),explain:r.en,key:'s:'+r.en,groups:[r.g]};}
+ return null;
+}
+function genQuestion(kind,ctx={}){
+ // In generator-only tests TTS may not be initialized. In the app never ask listening when disabled.
+ const audioReady=SETTINGS.tts&&(typeof TTS==='undefined'||TTS.ok);
+ if(AUDIO_KINDS.includes(kind)&&!audioReady)kind='vocab';
+ const want=SPECIAL_KINDS.includes(kind), trySpecial=want||(kind==='any'&&RNG()<.32);
+ if(trySpecial){
+  const ks=want?[kind]:shuffle(SPECIAL_KINDS.filter(k=>audioReady||!AUDIO_KINDS.includes(k)));
+  for(let i=0;i<Math.min(ks.length,5);i++)for(let j=0;j<4;j++){
+   const q=specialQuestion(ks[i],ctx);if(!eligible(q,ctx)||RECENT.includes(questionSig(q))&&j<3)continue;
+   RECENT.push(questionSig(q));if(RECENT.length>50)RECENT.shift();return q;
+  }
+ }
+ const base=want?'any':kind;
+ for(let i=0;i<6;i++){const q=genQuestionBase(base,ctx);if(eligible(q,ctx)&&(!q.listen||audioReady)){if(want)q.fallbackFrom=kind;return q;}}
+ const q=selectedFallback(ctx);if(q&&valid(q)){if(want)q.fallbackFrom=kind;return q;}
+ // Only an empty selection (e.g. teacher's custom group without material) can reach here.
+ const last=genQuestionBase('vocab',{});last.fallbackFrom=kind;last.emptySelection=true;return last;
+}
+
 function visualComplete(q) {
   if (!q) return false;
   if (q.picOpts && (!q.options || q.options.some(o=>!picTag(PIC_WORDS[o],'option-art')))) return false;
@@ -2098,8 +2181,24 @@ const CARDS = {
   shout:   { n: 'Hét To Tiếng Anh', c: 1, t: 'atk', q: 'speak', dmg: 11, up: { dmg: 15 }, r: 2, art: 'bolt', img: 'listen' },
   wind:    { n: 'Nhanh Hơn Gió', c: 0, t: 'atk', q: 'vocab', dmg: 5, draw: 1, up: { dmg: 8 }, r: 3, art: 'bolt', img: 'runner' },
 };
+Object.assign(CARDS,{
+  vision:{n:'Mắt Thần',c:1,t:'atk',q:'picture',dmg:9,up:{dmg:13},r:1,art:'battle',img:'punch'},
+  herd:{n:'Triệu Hồi Linh Thú',c:2,t:'atk',q:'count',dmg:5,hits:3,up:{dmg:7},r:2,art:'battle',img:'bash'},
+  digits:{n:'Lá Chắn Con Số',c:1,t:'def',q:'number',block:9,up:{block:13},r:1,art:'battle',img:'guard'},
+  alphabet:{n:'Phong Ấn Chữ Cái',c:1,t:'skill',q:'letter',draw:2,energy:1,exhaust:1,up:{draw:3},r:2,art:'battle',img:'book'},
+  phonics:{n:'Sóng Âm Ma Pháp',c:1,t:'atk',q:'phonics',dmg:8,weak:1,up:{dmg:11,weak:2},r:1,art:'battle',img:'listen'},
+  plural:{n:'Phân Thân',c:2,t:'atk',q:'plural',dmg:4,hits:3,up:{dmg:6},r:2,art:'battle',img:'twin'},
+  reading:{n:'Sách Cổ Huyền Bí',c:2,t:'def',q:'reading',block:13,draw:1,up:{block:17},r:2,art:'battle',img:'translate'},
+  missing:{n:'Mảnh Ghép Tia Chớp',c:1,t:'atk',q:'missing',dmg:8,draw:1,up:{dmg:11},r:1,art:'battle',img:'spell'},
+  listenvi:{n:'Vọng Âm',c:1,t:'skill',q:'listenvi',heal:6,exhaust:1,up:{heal:9},r:1,art:'battle',img:'milktea'},
+  piclisten:{n:'Mắt Tai Liên Kết',c:1,t:'atk',q:'piclisten',dmg:10,vuln:1,up:{dmg:14},r:2,art:'battle',img:'listen'},
+  complete:{n:'Kiếm Câu Hoàn Chỉnh',c:2,t:'atk',q:'complete',dmg:15,up:{dmg:21},r:2,art:'battle',img:'spell'},
+  rune:{n:'Cổ Ngữ Hồi Sinh',c:2,t:'skill',q:'reading',heal:12,exhaust:1,up:{heal:16},r:3,art:'battle',img:'panadol'},
+  numberstorm:{n:'Bão Số',c:2,t:'atk',q:'number',dmg:14,aoe:1,up:{dmg:19},r:3,art:'battle',img:'tsunami'},
+  mirror:{n:'Khiên Hình Ảnh',c:1,t:'def',q:'picture',block:10,draw:1,up:{block:14},r:2,art:'battle',img:'guard'},
+});
 const RARITY = ['Khởi đầu', 'Thường', 'Hiếm', 'Huyền thoại'];
-const QKIND_VI = { vocab: 'Từ vựng', listen: 'Nghe', spell: 'Chính tả', grammar: 'Ngữ pháp', qa: 'Hỏi–đáp', order: 'Xếp câu', translate: 'Dịch câu', time: 'Xem giờ', error: 'Tìm lỗi', any: 'Ngẫu nhiên', easy: 'Dễ', match: 'Nối từ', speak: 'Nói' };
+const QKIND_VI = { picture:'Nhìn hình',count:'Đếm hình',number:'Số đếm',letter:'Thứ tự chữ cái',phonics:'Ngữ âm',plural:'Số nhiều',reading:'Đọc hiểu',missing:'Điền chữ',listenvi:'Nghe chọn nghĩa',piclisten:'Nghe chọn hình',complete:'Điền từ', vocab: 'Từ vựng', listen: 'Nghe', spell: 'Chính tả', grammar: 'Ngữ pháp', qa: 'Hỏi–đáp', order: 'Xếp câu', translate: 'Dịch câu', time: 'Xem giờ', error: 'Tìm lỗi', any: 'Ngẫu nhiên', easy: 'Dễ', match: 'Nối từ', speak: 'Nói' };
 function cardStat(id, up) { const b = CARDS[id]; return Object.assign({ id }, b, up ? b.up : {}); }
 function cardDesc(id, up) {
   const s = cardStat(id, up), p = [];
@@ -2159,9 +2258,9 @@ const POTIONS = {
 };
 
 const CHARS = {
-  student: { sk: ['✋ Giơ tay', 'Câu hỏi tiếp theo: loại bớt 2 đáp án sai (hoặc được gợi ý)'], n: 'Học Sinh Mới', spr: 'hero', hp: 68, relic: 'scarf', deck: ['punch', 'punch', 'punch', 'punch', 'guard', 'guard', 'guard', 'guard', 'listen', 'order'], d: 'Cân bằng. Khăn quàng đỏ: +6 Khiên đầu trận.' },
-  monitor: { sk: ['📢 Giữ trật tự', '+12 Khiên ngay lập tức'], n: 'Lớp Trưởng', spr: 'monitor', hp: 74, relic: 'notebook', deck: ['punch', 'punch', 'punch', 'guard', 'guard', 'guard', 'guard', 'translate', 'magnify', 'order'], d: 'Phòng thủ chắc. Mỗi câu đúng +1 Khiên.' },
-  runner:  { sk: ['💨 Tăng tốc', '+1 Năng lượng và rút 1 lá'], n: 'Vua Tốc Độ', spr: 'runner', hp: 60, relic: 'shoes', deck: ['punch', 'punch', 'punch', 'twin', 'guard', 'guard', 'guard', 'listen', 'clock', 'wind'], d: 'Trả lời càng nhanh đánh càng đau (thưởng Nhanh x2).' },
+  student: { sk: ['✋ Giơ tay', 'Câu hỏi tiếp theo: loại bớt 2 đáp án sai (hoặc được gợi ý)'], n: 'Học Sinh Mới', spr: 'hero', hp: 68, relic: 'scarf', deck: ['punch', 'punch', 'vision', 'phonics', 'guard', 'guard', 'digits', 'guard', 'listen', 'order'], d: 'Cân bằng. Khăn quàng đỏ: +6 Khiên đầu trận.' },
+  monitor: { sk: ['📢 Giữ trật tự', '+12 Khiên ngay lập tức'], n: 'Lớp Trưởng', spr: 'monitor', hp: 74, relic: 'notebook', deck: ['punch', 'punch', 'vision', 'guard', 'guard', 'digits', 'mirror', 'translate', 'magnify', 'order'], d: 'Phòng thủ chắc. Mỗi câu đúng +1 Khiên.' },
+  runner:  { sk: ['💨 Tăng tốc', '+1 Năng lượng và rút 1 lá'], n: 'Vua Tốc Độ', spr: 'runner', hp: 60, relic: 'shoes', deck: ['punch', 'missing', 'vision', 'twin', 'guard', 'guard', 'digits', 'listen', 'clock', 'wind'], d: 'Trả lời càng nhanh đánh càng đau (thưởng Nhanh x2).' },
   teacher: { sk: ['📏 Gõ thước', '10 sát thương lên tất cả kẻ địch'], n: 'Thầy Phong', spr: 'teacher', hp: 80, relic: 'whipR', deck: ['punch', 'punch', 'punch', 'guard', 'guard', 'guard', 'whip', 'spell', 'magnify', 'compare'], d: 'Mở khóa khi phá đảo. Combo 5 → +1 Sức mạnh.', lock: true },
 };
 
@@ -2277,9 +2376,22 @@ const AU = { ctx: null, master: null, musicGain: null, timer: null, step: 0, tra
   stop() { if (this.timer) clearInterval(this.timer); this.timer = null; },
 };
 // ---------- TTS ----------
-const TTS = { voice: null, ok: 'speechSynthesis' in window,
-  pickVoice() { if (!this.ok) return; const vs = speechSynthesis.getVoices(); this.voice = vs.find(v => /en[-_]US/i.test(v.lang) && /Google|Samantha|Aria|Jenny|Natural/i.test(v.name)) || vs.find(v => /en[-_](US|GB)/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null; },
-  say(t, rate = .88) { if (!this.ok || !SETTINGS.tts || !t) return; try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.replace(/___/g, 'blank')); u.lang = 'en-US'; if (this.voice) u.voice = this.voice; u.rate = rate; speechSynthesis.speak(u); } catch (e) {} } };
+// Use the already published Grade 4 recordings, with system voice as a fallback.
+const TTS = {
+ voice:null, ok:'speechSynthesis' in window, seq:0, packs:new Map(), waiting:new Map(), audio:null, url:null,
+ pickVoice(){if(!this.ok)return;const vs=speechSynthesis.getVoices();this.voice=vs.find(v=>/en[-_]US/i.test(v.lang)&&/Google|Samantha|Aria|Jenny|Natural/i.test(v.name))||vs.find(v=>/en[-_](US|GB)/i.test(v.lang))||vs.find(v=>/^en/i.test(v.lang))||null;},
+ key(t){t=String(t||'').replace(/[↗↘]/g,'').replace(/\s*\([^)]*[^\x00-\x7f][^)]*\)/g,'').replace(/_+/g,', ,').replace(/\s+/g,' ').trim();let h=0x811c9dc5;for(const ch of t){h^=ch.codePointAt(0);h=Math.imul(h,0x01000193)>>>0}return ('00000000'+h.toString(16)).slice(-8);},
+ stop(){this.seq++;try{if(this.audio){this.audio.pause();this.audio=null;}if(this.url){URL.revokeObjectURL(this.url);this.url=null;}speechSynthesis.cancel();}catch(e){}},
+ fetchPack(n){if(this.packs.has(n))return Promise.resolve(this.packs.get(n));if(this.waiting.has(n))return this.waiting.get(n);const p=fetch('./audio/pack-'+String(n).padStart(2,'0')+'.bin').then(r=>{if(!r.ok)throw Error('Audio unavailable');return r.arrayBuffer()}).then(b=>{this.packs.set(n,b);while(this.packs.size>5)this.packs.delete(this.packs.keys().next().value);return b;}).catch(()=>null).finally(()=>this.waiting.delete(n));this.waiting.set(n,p);return p;},
+ prefetch(t){const e=(window.E4_AUDIO_INDEX||{})[this.key(t)];if(e&&typeof fetch==='function')this.fetchPack(e[0]);},
+ say(t,rate=.88){
+  if(!this.ok||!SETTINGS.tts||!t)return;this.stop();const token=this.seq;
+  const fallback=()=>{if(token!==this.seq||!SETTINGS.tts)return;try{const u=new SpeechSynthesisUtterance(t.replace(/___/g,'blank'));u.lang='en-US';if(this.voice)u.voice=this.voice;u.rate=rate;speechSynthesis.speak(u);}catch(e){}};
+  const e=(window.E4_AUDIO_INDEX||{})[this.key(t)];
+  const play=b=>{if(token!==this.seq||!SETTINGS.tts)return;if(!b||b.byteLength<e[1]+e[2])return fallback();try{this.url=URL.createObjectURL(new Blob([b.slice(e[1],e[1]+e[2])],{type:'audio/mpeg'}));const a=this.audio=new Audio(this.url);a.playbackRate=rate;a.play().catch(fallback);}catch(err){fallback();}};
+  if(e&&typeof Audio==='function'&&typeof fetch==='function'){if(this.packs.has(e[0]))play(this.packs.get(e[0]));else{this.prefetch(t);fallback();}}else fallback();
+ }
+};
 if(TTS.ok){try{TTS.pickVoice();speechSynthesis.onvoiceschanged=()=>{try{TTS.pickVoice()}catch(e){}}}catch(e){}}
 
 // ---------- PLATFORM (artifact viewer capabilities) ----------
@@ -2481,6 +2593,21 @@ const CARD_MOVES = {
   cows: async (c) => { await fxStampede('cow', 3); fxComic(c.hero, 'MOO!', '#fff'); },
   lava: async (c) => { fxGeyser(c.hero); fxGrow(c.hero, '#e2435b'); await sleep(500); },
 };
+CARD_MOVES.vision=CARD_MOVES.punch;
+CARD_MOVES.herd=CARD_MOVES.bash;
+CARD_MOVES.digits=CARD_MOVES.guard;
+CARD_MOVES.alphabet=CARD_MOVES.book;
+CARD_MOVES.phonics=CARD_MOVES.listen;
+CARD_MOVES.plural=CARD_MOVES.twin;
+CARD_MOVES.reading=CARD_MOVES.translate;
+CARD_MOVES.missing=CARD_MOVES.spell;
+CARD_MOVES.listenvi=CARD_MOVES.milktea;
+CARD_MOVES.piclisten=CARD_MOVES.listen;
+CARD_MOVES.complete=CARD_MOVES.spell;
+CARD_MOVES.rune=CARD_MOVES.panadol;
+CARD_MOVES.numberstorm=CARD_MOVES.tsunami;
+CARD_MOVES.mirror=CARD_MOVES.guard;
+
 // enemy attack styles
 const EATK = { chick: 'peck', duck: 'peck', pig: 'stomp', cow: 'stomp', buffalo: 'stomp', turtle: 'stomp', saturn: 'stomp', gorilla: 'stomp', moon: 'ghost', ant: 'claw', ghost: 'ghost', mini_hole: 'ghost', blackhole: 'vortex', chilli: 'fire', lava: 'fire', sun: 'fire', core: 'fire', cake: 'fire', shark: 'bite', dog: 'bite', durian: 'spit', chips: 'spit', robot: 'laser', alien: 'laser', neutron: 'laser', star: 'laser', clock: 'ring', book: 'page', piano: 'note', meteor: 'meteor', tsunami: 'wave', teacher: 'ruler' };
 async function enemyAttackFx(e, el) { if (RM() || !el) return; const hero = $('.hsp'); if (!hero) return; const sp = el.querySelector('.esp') || el; const kind = EATK[e.d.s] || 'claw';
@@ -2503,7 +2630,7 @@ async function enemyAttackFx(e, el) { if (RM() || !el) return; const hero = $('.
 // ===== QUESTION MODAL =====
 // ask(q, opts) -> Promise<{ok, fast, time}>
 let ASKING = false;
-function qTime(q) { const base = (q.text?.includes('\n\n') ? 18 : 0) + (q.mode === 'mc' ? (q.kind === 'translate' ? 28 : q.picOpts ? 16 : 20) : q.mode === 'match' ? 45 : q.mode === 'speak' ? 0 : 40) + (hasRelic('hourglass') ? 8 : 0) - (hasRelic('crown') ? 5 : 0); let t = base * DIFF[(RUN && RUN.diff) || SETTINGS.diff].timer * (RUN && RUN.asc >= 4 ? .8 : 1); if (CB && CB.p.rush > 0) t *= .6; return SETTINGS.timer === false ? 0 : Math.round(t); }
+function qTime(q) { const base = (q.kind === 'reading' || q.text?.includes('\n\n') ? 18 : 0) + (q.mode === 'mc' ? (q.kind === 'translate' ? 28 : q.picOpts ? 16 : 20) : q.mode === 'match' ? 45 : q.mode === 'speak' ? 0 : 40) + (hasRelic('hourglass') ? 8 : 0) - (hasRelic('crown') ? 5 : 0); let t = base * DIFF[(RUN && RUN.diff) || SETTINGS.diff].timer * (RUN && RUN.asc >= 4 ? .8 : 1); if (CB && CB.p.rush > 0) t *= .6; return SETTINGS.timer === false ? 0 : Math.round(t); }
 function ask(q, opts = {}) {
   if (!visualComplete(q)) {
     console.warn('Incomplete visual question blocked:', q && q.key);
@@ -2517,15 +2644,16 @@ function ask(q, opts = {}) {
     const combo = CB ? `<span class="qcombo ${CB.combo >= 3 ? 'hot' : ''}">Combo ×${CB.combo}</span>` : '';
     let body = '';
     const speakBtn = (q.speak && TTS.ok && SETTINGS.tts) ? `<button class="spk" id="qSpk" aria-label="Nghe">🔊</button>` : '';
-    if (q.mode === 'mc' && q.picOpts) body = `<div class="opts picgrid">${q.options.map((o, i) => `<button class="opt picopt ${o === removed || o === removed2 ? 'gone' : ''} ${cheat && o === q.answer ? 'cheat' : ''}" data-o="${i}" ${o === removed || o === removed2 ? 'disabled' : ''}><span class="ok">${i + 1}</span>${picTag(PIC_WORDS[o], 'option-art')}<span class="pl">${esc(o)}</span></button>`).join('')}</div>`;
+    if (q.mode === 'mc' && q.picOpts) body = `<div class="opts picgrid">${q.options.map((o, i) => `<button class="opt picopt ${o === removed || o === removed2 ? 'gone' : ''} ${cheat && o === q.answer ? 'cheat' : ''}" data-o="${i}" aria-label="Hình ${i+1}" ${o === removed || o === removed2 ? 'disabled' : ''}><span class="ok">${i + 1}</span>${picTag(PIC_WORDS[o], 'option-art')}${q.listen || q.hideLabels ? '' : `<span class="pl">${esc(o)}</span>`}</button>`).join('')}</div>`;
     else if (q.mode === 'mc') body = `<div class="opts ${q.options.some(o => o.length > 22) ? 'long' : ''}">${q.options.map((o, i) => `<button class="opt ${o === removed || o === removed2 ? 'gone' : ''} ${cheat && o === q.answer ? 'cheat' : ''}" data-o="${i}" ${o === removed || o === removed2 ? 'disabled' : ''}><span class="ok">${i + 1}</span>${esc(o)}</button>`).join('')}</div>`;
     else if (q.mode === 'type') body = `<form id="qForm" class="tform" autocomplete="off"><input id="qIn" class="tin" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Gõ tiếng Anh..." enterkeyhint="done"><button class="btn pri" type="submit">Xong</button></form>${cheat ? `<div class="cheattxt">Gợi ý: <b>${esc(q.answer)}</b></div>` : ''}`;
     else if (q.mode === 'order') body = `<div class="built" id="qBuilt"></div><div class="tiles" id="qTiles">${q.tiles.map((t, i) => `<button class="tile" data-t="${i}">${esc(t)}</button>`).join('')}</div><div class="row" style="justify-content:center"><button class="btn" id="qClr">Xóa</button><button class="btn pri" id="qGo" disabled>Xong</button></div>${cheat ? `<div class="cheattxt">Gợi ý: <b>${esc(q.answer)}</b></div>` : ''}`;
     else if (q.mode === 'match') { const L = shuffle(q.pairs.map(p => p[0])), Rr = shuffle(q.pairs.map(p => p[1])); body = `<div class="match"><div class="mcol">${L.map(t => `<button class="tile ml" data-en="${esc(t)}">${esc(t)}</button>`).join('')}</div><div class="mcol">${Rr.map(t => `<button class="tile mr" data-vi="${esc(t)}">${esc(t)}</button>`).join('')}</div></div><div class="small center" id="qMist" style="color:#6a5a8a">Sai: 0 (được sai tối đa 1 lần)</div>`; }
     else if (q.mode === 'speak') body = `<div class="spkbox"><button class="micb" id="qMic">🎤 Bấm rồi nói</button><div class="heard" id="qHeard">Bấm 🔊 để nghe mẫu, rồi bấm 🎤 và đọc to.</div><button class="btn" id="qSkip">Bỏ qua (không có micro)</button></div>`;
     else if (q.mode === 'pick') body = `<div class="tiles pickw">${q.tiles.map((t, i) => `<button class="tile ${cheat && t === q.answer ? 'cheat' : ''}" data-p="${i}">${esc(t)}</button>`).join('')}</div>`;
-    const m = modal(`<div class="qhead">${title}${combo}</div>${opts.card ? `<div class="qcard">Lá bài: <b>${opts.card}</b></div>` : ''}${limit ? '<div class="tbar"><i id="qT"></i></div>' : ''}<div class="qprompt">${esc(q.prompt)}</div>${q.html || ''}${q.text ? `<div class="qtext ${q.listen ? 'listen' : ''} ${q.text.length > 40 ? 'long' : ''}">${q.listen ? `<button class="bigspk" id="qSpk2">🔊 Nghe lại</button>` : esc(q.text)} ${q.listen ? '' : speakBtn}</div>` : speakBtn}${body}<div id="qFb"></div>`, 'quiz');
-    if (q.speak && (q.listen || opts.autoSpeak)) setTimeout(() => TTS.say(q.speak, q.listen ? .8 : .9), 200);
+    const m = modal(`<div class="qhead">${title}${combo}</div>${opts.card ? `<div class="qcard">Lá bài: <b>${opts.card}</b></div>` : ''}${limit ? '<div class="tbar"><i id="qT"></i></div>' : ''}<div class="qprompt">${q.fallbackFrom ? `<span class="small muted">${q.emptySelection ? 'Chủ đề đã chọn chưa có dữ liệu; câu này lấy từ ngân hàng chung.' : `Dạng ${esc(QKIND_VI[q.fallbackFrom] || q.fallbackFrom)} chưa có trong chủ đề đang bật; đổi sang ${esc(QKIND_VI[q.kind] || q.kind)}.`}</span><br>` : ''}${esc(q.prompt)}</div>${q.html || ''}${q.text ? `<div class="qtext ${q.listen ? 'listen' : ''} ${q.text.length > 40 ? 'long' : ''}">${q.listen ? `<button class="bigspk" id="qSpk2">🔊 Nghe lại</button>` : esc(q.text)} ${q.listen ? '' : speakBtn}</div>` : speakBtn}${body}<div id="qFb"></div>`, 'quiz');
+    if (q.speak && q.listen) TTS.prefetch(q.speak);
+    if (q.speak && (q.listen || opts.autoSpeak)) setTimeout(() => {if (!done) TTS.say(q.speak, q.listen ? .8 : .9);}, 200);
     const spk = () => { AU.sfx('click'); TTS.say(q.speak, .8); };
     if ($('#qSpk')) $('#qSpk').onclick = spk; if ($('#qSpk2')) $('#qSpk2').onclick = spk;
     // timer
@@ -2547,7 +2675,7 @@ function ask(q, opts = {}) {
       const fb = $('#qFb'); if (q.mode === 'match') m.querySelectorAll('.tile').forEach(b => b.disabled = true);
       const mbx = m.querySelector('.mbox'); if (ok && mbx && !RM()) { mbx.classList.add('okglow'); const [cx, cy] = center(mbx); fxConfetti(cx, cy - 60, fast ? 40 : 22, .7); } else if (!ok && mbx) anim(mbx, 'shake', 420);
       if (ok) { AU.sfx('ok'); if (fast) setTimeout(() => AU.sfx('fast'), 250); fb.innerHTML = `<div class="fb good">${pick(['ĐÚNG RỒI!', 'CHUẨN!', 'XUẤT SẮC!', 'GIỎI QUÁ!', 'TUYỆT VỜI!'])}${fast ? ' <span class="fastb">⚡ NHANH!</span>' : ''}</div>`; if (q.speakAfter && SETTINGS.tts && opts.sayAfter !== false) TTS.say(q.speakAfter, .95); setTimeout(() => { closeModal(); resolve({ ok, fast, time, review }); }, window.__fast ? 0 : 750); }
-      else { AU.sfx('bad'); fb.innerHTML = `<div class="fb badfb">${timeout ? '⏰ HẾT GIỜ!' : q.mode === 'speak' ? 'CHƯA RÕ LẮM!' : 'CHƯA ĐÚNG!'}</div>${q.mode === 'speak' ? `<div class="center small">Máy nghe được: “${esc(given || '')}”</div>` : ''}<div class="explain"><div>Đáp án: <b>${esc(q.answer)}</b></div><div class="muted">${esc(q.explain || '')}</div></div><div class="row" style="justify-content:center"><button class="btn spkb" id="qSay">🔊 Nghe</button><button class="btn pri" id="qOk">Hiểu rồi!</button></div>`;
+      else { AU.sfx('bad'); fb.innerHTML = `<div class="fb badfb">${timeout ? '⏰ HẾT GIỜ!' : q.mode === 'speak' ? 'CHƯA RÕ LẮM!' : 'CHƯA ĐÚNG!'}</div>${q.mode === 'speak' ? `<div class="center small">Máy nghe được: “${esc(given || '')}”</div>` : ''}<div class="explain"><div>Đáp án: <b>${esc(q.answer)}</b></div>${SETTINGS.hint !== false ? `<div class="muted">${esc(q.explain || '')}</div>` : ''}</div><div class="row" style="justify-content:center"><button class="btn spkb" id="qSay">🔊 Nghe</button><button class="btn pri" id="qOk">Hiểu rồi!</button></div>`;
         const say = q.speakAfter || q.speak; $('#qSay').disabled = !(say && TTS.ok); $('#qSay').onclick = () => TTS.say(say, .8); $('#qOk').dataset.t = Date.now(); $('#qOk').onclick = () => { AU.sfx('click'); closeModal(); resolve({ ok, fast: false, time }); }; if (window.__fast) { closeModal(); resolve({ ok, fast: false, time }); } else $('#qOk').focus(); }
     }
     // inputs
@@ -2803,7 +2931,7 @@ async function playCard(i) {
   const cel = document.querySelector(`.card[data-ci="${i}"]`); if (cel && !window.__fast) { const r = cel.getBoundingClientRect(), gh = cel.cloneNode(true); gh.className += ' cardfly'; gh.style.cssText += `;position:fixed;left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;margin:0;z-index:40;pointer-events:none`; document.body.appendChild(gh); setTimeout(() => gh.remove(), 500); }
   BUSY = true; AU.init(); AU.sfx('card'); CB.energy -= st.c; CB.hand.splice(i, 1); renderCombat();
   const target = CB.enemies[CB.target]; const topic = (st.topic) || ACT_INFO[Math.min(3, RUN.act)].topics;
-  let kind = st.q; if (kind === 'listen' && !(TTS.ok && SETTINGS.tts)) kind = 'vocab'; if (kind === 'speak' && !DICT) kind = TTS.ok && SETTINGS.tts ? 'listen' : 'vocab';
+  let kind = st.q; if (AUDIO_KINDS.includes(kind) && !(TTS.ok && SETTINGS.tts)) kind = 'vocab'; if (kind === 'speak' && !DICT) kind = TTS.ok && SETTINGS.tts ? 'listen' : 'vocab';
   const q = genQuestion(kind, { act: Math.min(3, RUN.act), topic });
   const fifty = CB.fifty; CB.fifty = false; const res = await ask(q, { retry: hasRelic('eraser') && !CB.usedEraser, fifty, cheat: CB.cheat || (fifty && q.mode !== 'mc'), autoSpeak: q.kind === 'qa', card: `${esc(st.n)}${c.up ? '+' : ''}: ${cardShort(c.id, c.up)}` });
   if (!CB) { BUSY = false; return; } CB.cheat = false;
@@ -3157,7 +3285,7 @@ function showTitle() {
         ${sprImg('buffalo','title-boss')}${sprImg('monitor','title-ally')}${sprImg('runner','title-runner')}${sprImg('hero','title-hero')}${sprImg('ghost','title-ghost')}
       </div><p class="qtitle-desc">Trả lời tiếng Anh, tung chiêu thức và chinh phục hầm ngục!</p>
     </section>
-    <section class="qtitle-menu"><h2>Chọn chế độ chơi</h2><div class="tmenu">${saved ? `<button class="btn pri" id="tCont">▶ Tiếp tục <span class="small">(${esc(CHARS[saved.char].n)} · ${saved.act > 3 ? 'Chung kết' : 'Màn ' + saved.act})</span></button>` : ''}
+    <section class="qtitle-menu"><h2>Chọn chế độ chơi</h2><p class="small muted">46 thẻ bài · 20 Unit · Nhiều dạng câu hỏi</p><div class="tmenu">${saved ? `<button class="btn pri" id="tCont">▶ Tiếp tục <span class="small">(${esc(CHARS[saved.char].n)} · ${saved.act > 3 ? 'Chung kết' : 'Màn ' + saved.act})</span></button>` : ''}
   <button class="btn ${saved ? '' : 'pri'}" id="tNew">⚔ Chơi mới</button><button class="btn" id="tDaily">📅 Thử thách hôm nay</button><div class="row tsmall"><button class="btn" id="tPrac">📝 Luyện tập</button><button class="btn" id="tTeam">👥 Thi đấu 2 đội</button></div>
   <div class="row tsmall"><button class="btn" id="tBook">📖 Sổ tay</button><button class="btn" id="tRep">📊 Báo cáo</button><button class="btn" id="tAch">🏆 Thành tích</button><button class="btn" id="tDex">📚 Bách khoa</button><button class="btn" id="tFull">🖥 Toàn màn hình</button><button class="btn" id="tSet">⚙ Cài đặt</button><button class="btn" id="tHelp">❓ Cách chơi</button></div></div>
 <div class="title-stats"><div><b>${META.runs}</b><span>Lượt chơi</span></div><div><b>${META.correct}</b><span>Câu đúng</span></div><div><b>${META.best || 0}</b><span>Kỷ lục</span></div><div><b>${acc}%</b><span>Chính xác</span></div></div>
@@ -3194,9 +3322,9 @@ function showSettings(inGame) {
   const a = app(); const render = () => { a.innerHTML = `<div class="scr settings"><h2 class="center" style="margin:14px 0">Cài đặt</h2><div class="panel">
   <div class="setrow"><span>Âm thanh hiệu ứng</span><button class="tog ${SETTINGS.sfx ? 'on' : ''}" data-s="sfx"></button></div>
   <div class="setrow"><span>Nhạc nền</span><button class="tog ${SETTINGS.music ? 'on' : ''}" data-s="music"></button></div>
-  <div class="setrow"><span>Đọc tiếng Anh (giọng máy)${TTS.ok ? '' : ' <span class="muted small">– trình duyệt không hỗ trợ</span>'}</span><button class="tog ${SETTINGS.tts ? 'on' : ''}" data-s="tts"></button></div>
+  <div class="setrow"><span>Đọc tiếng Anh (ghi âm / giọng máy)${TTS.ok ? '' : ' <span class="muted small">– trình duyệt không hỗ trợ</span>'}</span><button class="tog ${SETTINGS.tts ? 'on' : ''}" data-s="tts"></button></div>
   <div class="setrow"><span>Giới hạn thời gian trả lời</span><button class="tog ${SETTINGS.timer !== false ? 'on' : ''}" data-s="timer"></button></div>
-  <div class="setrow"><span>Chữ to (khi chiếu lên màn hình lớn)</span><button class="tog ${SETTINGS.big ? 'on' : ''}" data-s="big"></button></div></div>
+  <div class="setrow"><span>Giải thích ngay khi trả lời sai</span><button class="tog ${SETTINGS.hint !== false ? 'on' : ''}" data-s="hint"></button></div><div class="setrow"><span>Chữ to (khi chiếu lên màn hình lớn)</span><button class="tog ${SETTINGS.big ? 'on' : ''}" data-s="big"></button></div></div>
   <div class="panel" style="margin-top:12px"><h3>Chủ đề câu hỏi</h3><p class="muted small">20 Unit · cả hai tập sách. Tắt bớt những bài chưa học. Câu hỏi chỉ lấy từ các chủ đề đang bật.</p><div class="row" style="margin-bottom:8px"><button class="btn" id="gAll">Bật tất cả</button><button class="btn" id="gNone">Tắt tất cả</button></div>
   <div class="groups">${GROUPS.map(g => `<label class="grp"><input type="checkbox" data-g="${g.id}" ${gOn(g.id) ? 'checked' : ''}><span><b>${esc(g.name)}</b><span class="small muted">${esc(g.note)}</span></span></label>`).join('')}</div></div>
   <div class="panel" style="margin-top:12px"><h3>⭐ Từ vựng riêng của lớp</h3><p class="muted small">Mỗi dòng một từ: <code>english = tiếng Việt</code>. Câu để xếp: <code>English sentence | câu tiếng Việt</code>. Các từ này thành chủ đề “Từ của lớp” và xuất hiện trong mọi dạng câu hỏi từ vựng. Gửi đoạn chữ này cho học sinh để dán vào máy của các em.</p>
@@ -3269,7 +3397,7 @@ function showAch() { const a = app(); a.className = 'act1';
   <div class="center" style="padding:16px"><button class="btn" id="aBack">◀ Quay lại</button></div></div>`;
   $('#aBack').onclick = showTitle; }
 function showPractice() {
-  const a = app(); a.className = 'act2'; const kinds = [...(DICT ? [['speak', '🎤 Luyện nói']] : []), ['any', 'Ngẫu nhiên'], ['vocab', 'Từ vựng'], ['listen', 'Nghe'], ['spell', 'Chính tả'], ['grammar', 'Ngữ pháp'], ['qa', 'Hỏi–đáp'], ['order', 'Xếp câu'], ['translate', 'Dịch câu'], ['error', 'Tìm lỗi sai'], ['time', 'Xem giờ']];
+  const a = app(); a.className = 'act2'; const kinds = [['any','Ngẫu nhiên'],...(DICT ? [['speak','🎤 Luyện nói']] : []),...Object.entries(QKIND_VI).filter(([k])=>!['any','easy','speak'].includes(k))];
   a.innerHTML = `<div class="scr practice"><h2 class="center" style="margin:14px 0 4px">📝 Luyện tập tự do</h2><p class="center muted">Không có quái, chỉ có câu hỏi. Chọn dạng bài và số câu.<br><span class="small">(Chủ đề lấy theo phần Cài đặt)</span></p>
   <div class="seg sm wrap">${kinds.map(([k, n]) => `<button data-k="${k}" class="${k === 'any' ? 'sel' : ''}"><b>${n}</b></button>`).join('')}</div>
   <div class="seg sm">${[10, 20, 30].map(n => `<button data-n="${n}" class="${n === 10 ? 'sel' : ''}"><b>${n} câu</b></button>`).join('')}</div>
@@ -3282,7 +3410,7 @@ function showPractice() {
   document.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { k = b.dataset.k; document.querySelectorAll('[data-k]').forEach(x => x.classList.toggle('sel', x === b)); });
   document.querySelectorAll('[data-n]').forEach(b => b.onclick = () => { n = +b.dataset.n; document.querySelectorAll('[data-n]').forEach(x => x.classList.toggle('sel', x === b)); });
   $('#pBack').onclick = showTitle;
-  $('#pGo').onclick = async () => { AU.init(); let got = 0, streak = 0, best = 0; for (let i = 0; i < n; i++) { let kk = k; if (kk === 'listen' && !(TTS.ok && SETTINGS.tts)) kk = 'vocab'; const r = await ask(genQuestion(kk, { act: 3 }), { title: `<span class="qk">Câu ${i + 1}/${n} · Đúng ${got}</span>`, noTimer: true }); if (r.ok) { got++; streak++; best = Math.max(best, streak); } else streak = 0; }
+  $('#pGo').onclick = async () => { AU.init(); let got = 0, streak = 0, best = 0; for (let i = 0; i < n; i++) { let kk = k; if (AUDIO_KINDS.includes(kk) && !(TTS.ok && SETTINGS.tts)) kk = 'vocab'; const r = await ask(genQuestion(kk, { act: 3 }), { title: `<span class="qk">Câu ${i + 1}/${n} · Đúng ${got}</span>`, noTimer: true }); if (r.ok) { got++; streak++; best = Math.max(best, streak); } else streak = 0; }
     const pct = Math.round(got / n * 100); await infoBox(`<h3>${pct >= 90 ? '🌟 Xuất sắc!' : pct >= 70 ? '👍 Tốt lắm!' : '💪 Cố lên!'}</h3><p>Đúng <b>${got}/${n}</b> câu (${pct}%) · Chuỗi đúng dài nhất: ${best}</p>`); showPractice(); };
 }
 function showReport() {
@@ -3331,7 +3459,7 @@ function flashcards() {
   show(false);
 }
 async function runTest(name) { const N = 20, wrongs = []; let got = 0; const t0 = Date.now();
-  for (let i = 0; i < N; i++) { const kind = pick(['vocab', 'vocab', 'grammar', 'grammar', 'qa', 'translate', 'order', 'listen', 'spell', 'time', 'error', 'match']); let kk = kind; if (kk === 'listen' && !(TTS.ok && SETTINGS.tts)) kk = 'vocab';
+  for (let i = 0; i < N; i++) { const kind = RNG()<.3?pick(SPECIAL_KINDS):pick(['vocab', 'vocab', 'grammar', 'grammar', 'qa', 'translate', 'order', 'listen', 'spell', 'time', 'error', 'match']); let kk = kind; if (AUDIO_KINDS.includes(kk) && !(TTS.ok && SETTINGS.tts)) kk = 'vocab';
     const q = genQuestion(kk, { act: 3 }); const r = await ask(q, { title: `<span class="qk">Kiểm tra · câu ${i + 1}/${N}</span>`, noFast: true, sayAfter: false }); if (r.ok) got++; else wrongs.push(q.info || `${q.text || q.prompt} → ${q.answer}`); }
   const score = Math.round(got / N * 100) / 10; const mins = Math.max(1, Math.round((Date.now() - t0) / 60000)); const day = new Date().toLocaleString('vi-VN');
   const txt = `KẾT QUẢ KIỂM TRA – Word Quest Tiếng Anh 4\nHọ tên: ${name}\nThời gian: ${day} (${mins} phút)\nĐiểm: ${score}/10 (${got}/${N} câu đúng)` + (wrongs.length ? `\nCâu sai:\n- ` + wrongs.join('\n- ') : '');
@@ -3340,7 +3468,7 @@ async function runTest(name) { const N = 20, wrongs = []; let got = 0; const t0 
   $('#tHome').onclick = showTitle; $('#tCopy').onclick = async () => { try { await navigator.clipboard.writeText(txt); toast('Đã sao chép! Dán vào Zalo/Messenger để gửi thầy cô.'); } catch (e) { const t = $('#tRes'); t.select(); toast('Hãy bôi đen và sao chép thủ công.'); } }; }
 function showTeamSetup() {
   const a = app(); a.className = 'act2'; a.style.backgroundImage = ''; const st = { A: 'Đội Đỏ', B: 'Đội Xanh', n: 10, k: 'any', t: true };
-  const kinds = [['any', 'Ngẫu nhiên'], ...(DICT ? [['speak', '🎤 Thi nói']] : []), ['vocab', 'Từ vựng'], ['listen', 'Nghe'], ['grammar', 'Ngữ pháp'], ['qa', 'Hỏi–đáp'], ['order', 'Xếp câu'], ['translate', 'Dịch câu'], ['match', 'Nối từ'], ['spell', 'Chính tả'], ['time', 'Xem giờ']];
+  const kinds = [['any','Ngẫu nhiên'],...(DICT ? [['speak','🎤 Luyện nói']] : []),...Object.entries(QKIND_VI).filter(([k])=>!['any','easy','speak'].includes(k))];
   a.innerHTML = `<div class="scr practice"><h2 class="center" style="margin:14px 0 4px">👥 Thi đấu 2 đội</h2><p class="center muted">Dành cho cả lớp (chiếu lên màn hình). Hai đội lần lượt trả lời. Đúng +1 điểm, nhanh +1 điểm thưởng. Đội sai thì đội kia được quyền cướp điểm!</p>
   <div class="teamin"><label><span class="tdot red"></span><input id="tA" value="${st.A}" maxlength="20"></label><label><span class="tdot blue"></span><input id="tB" value="${st.B}" maxlength="20"></label></div>
   <h3 class="center">Dạng câu hỏi</h3><div class="seg sm wrap">${kinds.map(([k, n]) => `<button data-k="${k}" class="${k === 'any' ? 'sel' : ''}"><b>${n}</b></button>`).join('')}</div>
@@ -3355,7 +3483,7 @@ async function runTeam(st) {
   const board = (turn) => `<div class="tboard"><div class="tb red ${turn === 0 ? 'on' : ''}"><b>${esc(names[0])}</b><span class="pxf">${sc[0]}</span></div><div class="tb blue ${turn === 1 ? 'on' : ''}"><b>${esc(names[1])}</b><span class="pxf">${sc[1]}</span></div></div>`;
   const a = app();
   for (let r = 0; r < st.n * 2; r++) { const t = r % 2; a.innerHTML = `<div class="scr center teamscr">${board(t)}<p class="muted">Lượt ${Math.floor(r / 2) + 1}/${st.n}</p></div>`;
-    let kk = st.k; if (kk === 'listen' && !(TTS.ok && SETTINGS.tts)) kk = 'vocab';
+    let kk = st.k; if (AUDIO_KINDS.includes(kk) && !(TTS.ok && SETTINGS.tts)) kk = 'vocab';
     const q = genQuestion(kk, { act: 3 });
     const res = await ask(q, { title: `<span class="qk team ${cls[t]}">Lượt của ${esc(names[t])}</span><span class="qcombo">${esc(names[0])} ${sc[0]} – ${sc[1]} ${esc(names[1])}</span>` });
     if (res.ok) { sc[t] += 1 + (res.fast ? 1 : 0); }
@@ -3376,7 +3504,7 @@ setTimeout(() => { if (!RUN && document.querySelector('.title') && !window.__fas
 window.addEventListener('error', e => { console.error('ERR', e.message); });
 document.addEventListener('pointerdown', () => AU.init(), { once: true });
 showTitle();
-addEventListener('pagehide',()=>{try{AU.stop();speechSynthesis.cancel()}catch(e){}});
+addEventListener('pagehide',()=>{try{AU.stop();TTS.stop()}catch(e){}});
 // test hooks
 window.__wq = { __start: ids => startCombat(ids, 'battle'), SETTINGS, EVENTS, __scr: { showShop, showRest, showEvent, showTreasure, showReward, gameOver, showDeck, bossIntro, showNotebook, showAch, showSettings, showHelp, showNewGame }, __ask: (q, o) => ask(q, o || {}), get BUSY() { return BUSY; }, get ASKING() { return ASKING; }, genQuestion, valid, GEN, VOCAB, SENTENCES, QAS, ERRORS, newRun, get RUN() { return RUN; }, get CB() { return CB; }, playCard, endTurn, enterNode, reachable, showMap, CARDS, ENEMIES };
 

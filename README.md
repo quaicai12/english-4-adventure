@@ -25,3 +25,11 @@ Nguồn: nội dung giảng dạy của thầy Phong, Tiếng Anh 4 – Global S
 ## Word Quest – nâng cấp đồ họa
 - 4 bối cảnh, 36 hình nhân vật/quái/vật phẩm và 16 biểu tượng kỹ năng pixel-art gốc mới, tối ưu PNG/JPEG.
 - Giao diện màn hình chính, chọn nhân vật, bản đồ, chiến đấu và câu hỏi được làm mới. Giữ nguyên cơ chế chơi, dữ liệu câu hỏi và khóa lưu tiến độ; trang phục dùng bộ lọc màu trên hình mới.
+
+
+## Word Quest v8 · 27/12/2026
+- 46 thẻ (giữ 32 thẻ cũ, thêm 14); bộ bài khởi đầu đa dạng hơn.
+- 11 lựa chọn câu hỏi chuyên biệt: nhìn hình, đếm hình, số, thứ tự A–Z, ngữ âm, số nhiều, đọc hiểu, điền chữ, nghe nghĩa, nghe hình, điền từ.
+- Tái sử dụng bản ghi âm lớp 4 nếu có; giọng trình duyệt dự phòng. Không hiện chữ đáp án khi nghe chọn hình.
+- Giữ tiến trình đã lưu và các nội dung gốc. Khi dạng bài không có trong Unit đã chọn, trò chơi báo đổi dạng câu hỏi.
+- Kiểm thử: `node tests/wordquest-visual.test.cjs` và `node tests/wordquest-variety.test.cjs`.
